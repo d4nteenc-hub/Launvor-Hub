@@ -1,6 +1,7 @@
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 
 local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
@@ -336,6 +337,87 @@ local function Offset(origin, delta)
     return UDim2.new(origin.X.Scale, origin.X.Offset + delta.X, origin.Y.Scale, origin.Y.Offset + delta.Y)
 end
 
+---------------------------------------------------------------- CONFIG
+
+local ConfigManager = {}
+ConfigManager.__index = ConfigManager
+
+function ConfigManager:SetPath(path)
+    self.Path = path:gsub("/+$", "") .. "/"
+end
+
+function ConfigManager:File(name)
+    return self.Path .. name:gsub('[\\/:*?"<>|]', "_") .. ".json"
+end
+
+function ConfigManager:AllConfigs()
+    local names = {}
+    local ok, files = pcall(listfiles, self.Path:sub(1, -2))
+
+    if ok and type(files) == "table" then
+        for _, file in ipairs(files) do
+            local name = file:match("([^/\\]+)%.json$")
+
+            if name then
+                table.insert(names, name)
+            end
+        end
+    end
+
+    table.sort(names)
+
+    return names
+end
+
+function ConfigManager:Config(name)
+    local manager = self
+    local config = {}
+
+    function config:Save()
+        local data = {}
+
+        for _, item in ipairs(manager.Window.Elements) do
+            data[item.Key] = item.Element.Value
+        end
+
+        return (pcall(function()
+            writefile(manager:File(name), HttpService:JSONEncode(data))
+        end))
+    end
+
+    function config:Load()
+        local ok, data = pcall(function()
+            return HttpService:JSONDecode(readfile(manager:File(name)))
+        end)
+
+        if not ok or type(data) ~= "table" then
+            return false, "config cannot be read"
+        end
+
+        for _, toggles in ipairs({ false, true }) do
+            for _, item in ipairs(manager.Window.Elements) do
+                local value = data[item.Key]
+
+                if value ~= nil and (item.Element.IsToggle == true) == toggles then
+                    item.Element:Set(value)
+                end
+            end
+        end
+
+        return true
+    end
+
+    return config
+end
+
+ConfigManager.CreateConfig = ConfigManager.Config
+
+function ConfigManager:DeleteConfig(name)
+    local ok, err = pcall(delfile, self:File(name))
+
+    return ok, err
+end
+
 ---------------------------------------------------------------- WINDOW
 
 function LaunvorUI:CreateWindow(config)
@@ -351,7 +433,10 @@ function LaunvorUI:CreateWindow(config)
         Tabs = {},
         Title = config.Title or "Launvor Hub",
         OpenDraggable = true,
+        Elements = {},
     }, Window)
+
+    window.ConfigManager = setmetatable({ Window = window, Path = "launvor/configs/" }, ConfigManager)
 
     environment.LaunvorWindow = window
 
@@ -679,6 +764,8 @@ end
 ---------------------------------------------------------------- TAB
 
 function Window:Select(tab)
+    self.Current = tab
+
     for _, other in ipairs(self.Tabs) do
         local active = other == tab
 
@@ -692,8 +779,12 @@ function Window:Select(tab)
     end
 end
 
+function Tab:Select()
+    self.Window:Select(self)
+end
+
 function Window:Tab(config)
-    local tab = setmetatable({ Window = self, Order = 0 }, Tab)
+    local tab = setmetatable({ Window = self, Order = 0, Title = config.Title }, Tab)
 
     local button = New("TextButton", {
         BackgroundTransparency = 1,
@@ -768,14 +859,18 @@ function Window:Tab(config)
 
     table.insert(self.Tabs, tab)
 
-    if #self.Tabs == 1 then
-        self:Select(tab)
-    end
+    self:Select(self.Current or tab)
 
     return tab
 end
 
 ---------------------------------------------------------------- ELEMENTS
+
+function Tab:Register(config, element)
+    if config.Save ~= false then
+        table.insert(self.Window.Elements, { Key = self.Title .. "/" .. config.Title, Element = element })
+    end
+end
 
 function Tab:NewGroup()
     self.Order += 1
@@ -980,6 +1075,17 @@ function Tab:Toggle(config)
         element:Set(not element.Value)
     end)
 
+    element.IsToggle = true
+    self:Register(config, element)
+
+    if element.Value and config.Save ~= false then
+        task.defer(function()
+            if element.Value then
+                Run(config.Callback, true)
+            end
+        end)
+    end
+
     return element
 end
 
@@ -1049,6 +1155,7 @@ function Tab:Slider(config)
     end)
 
     Render()
+    self:Register(config, element)
 
     return element
 end
@@ -1098,25 +1205,35 @@ function Tab:Dropdown(config)
 
     element.Set = element.Select
 
-    for index, value in ipairs(config.Values or {}) do
-        local button = New("TextButton", {
-            BackgroundColor3 = Blue,
-            Size = UDim2.new(1, 0, 0, 26),
-            Font = Regular,
-            Text = tostring(value),
-            TextSize = 14,
-            TextColor3 = White,
-            LayoutOrder = index,
-            Parent = options,
-        }, { Corner(5) })
+    function element:Refresh(values)
+        for _, button in pairs(buttons) do
+            button:Destroy()
+        end
 
-        buttons[value] = button
+        buttons = {}
 
-        button.Activated:Connect(function()
-            options.Visible = false
-            element:Select(value)
-            Render()
-        end)
+        for index, value in ipairs(values) do
+            local button = New("TextButton", {
+                BackgroundColor3 = Blue,
+                Size = UDim2.new(1, 0, 0, 26),
+                Font = Regular,
+                Text = tostring(value),
+                TextSize = 14,
+                TextColor3 = White,
+                LayoutOrder = index,
+                Parent = options,
+            }, { Corner(5) })
+
+            buttons[value] = button
+
+            button.Activated:Connect(function()
+                options.Visible = false
+                element:Select(value)
+                Render()
+            end)
+        end
+
+        Render()
     end
 
     selected.Activated:Connect(function()
@@ -1124,7 +1241,8 @@ function Tab:Dropdown(config)
         Render()
     end)
 
-    Render()
+    element:Refresh(config.Values or {})
+    self:Register(config, element)
 
     return element
 end
@@ -1162,6 +1280,8 @@ function Tab:Input(config)
     box.FocusLost:Connect(function()
         element:Set(box.Text)
     end)
+
+    self:Register(config, element)
 
     return element
 end
