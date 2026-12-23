@@ -1,5 +1,6 @@
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 
 local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
@@ -445,11 +446,16 @@ function LaunvorUI:CreateWindow(config)
     local main = New("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(460, 300),
-        BackgroundColor3 = Theme.Background,
+        Size = UDim2.fromOffset(440, 280),
+        BackgroundColor3 = Color3.new(1, 1, 1),
         ClipsDescendants = true,
         Parent = gui,
-    }, { Corner(12), Stroke(0.3, 1.5), scale })
+    }, {
+        Corner(14),
+        Stroke(0.35, 1.5),
+        scale,
+        New("UIGradient", { Color = ColorSequence.new(Surface(0.04), Theme.Background), Rotation = 90 }),
+    })
 
     window.Main = main
 
@@ -458,7 +464,7 @@ function LaunvorUI:CreateWindow(config)
 
         if camera then
             local view = camera.ViewportSize
-            scale.Scale = math.clamp(math.min((view.X - 20) / 460, (view.Y - 40) / 300), 0.5, 1.2)
+            scale.Scale = math.clamp(math.min((view.X - 40) / 440, (view.Y - 80) / 280), 0.5, 1)
         end
     end
 
@@ -469,14 +475,22 @@ function LaunvorUI:CreateWindow(config)
     end
 
     local topBar = New("Frame", {
-        BackgroundColor3 = Surface(0.04),
-        BorderSizePixel = 0,
+        BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 42),
         Active = true,
         Parent = main,
     })
 
     MakeMovable(window, topBar, main)
+
+    New("Frame", {
+        BackgroundColor3 = Theme.Outline,
+        BackgroundTransparency = 0.75,
+        BorderSizePixel = 0,
+        Position = UDim2.fromOffset(12, 42),
+        Size = UDim2.new(1, -24, 0, 1),
+        Parent = main,
+    })
 
     local titleRow = New("Frame", {
         BackgroundTransparency = 1,
@@ -515,7 +529,7 @@ function LaunvorUI:CreateWindow(config)
         }),
     })
 
-    local function TopButton(offset, iconName, fallback)
+    local function TopButton(offset, iconName, fallback, color)
         local button = New("TextButton", {
             AnchorPoint = Vector2.new(1, 0.5),
             Position = UDim2.new(1, offset, 0.5, 0),
@@ -528,7 +542,7 @@ function LaunvorUI:CreateWindow(config)
             Parent = topBar,
         }, { Corner(8) })
 
-        local icon = Icon(button, iconName, 16, Theme.Text, {
+        local icon = Icon(button, iconName, 16, color or Theme.Text, {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
         })
@@ -540,7 +554,7 @@ function LaunvorUI:CreateWindow(config)
         return button
     end
 
-    local closeButton = TopButton(-8, "x", "X")
+    local closeButton = TopButton(-8, "x", "X", Color3.fromHex("#f87171"))
     local minimizeButton = TopButton(-46, "minus", "-")
 
     local tabBar = New("ScrollingFrame", {
@@ -598,23 +612,16 @@ function LaunvorUI:CreateWindow(config)
         Visible = false,
         AnchorPoint = Vector2.new(0.5, 0),
         Position = UDim2.new(0.5, 0, 0, 12),
-        Size = UDim2.fromOffset(0, 38),
-        AutomaticSize = Enum.AutomaticSize.X,
+        Size = UDim2.fromOffset(48, 48),
         BackgroundColor3 = Theme.Background,
         Parent = gui,
-    }, {
-        Corner(16),
-        openStroke,
-        Pad(14, 0),
-        List(Enum.FillDirection.Horizontal, 8, { VerticalAlignment = Enum.VerticalAlignment.Center }),
-    })
+    }, { Corner(14), openStroke })
 
     window.OpenButton = openButton
     window.OpenStroke = openStroke
     window.OpenConfig = { Draggable = true }
 
     local openDragged = false
-
     local openOrigin
 
     window:Draggable(openButton, function()
@@ -634,7 +641,7 @@ function LaunvorUI:CreateWindow(config)
         )
     end)
 
-    window:SetOpenContent(window.Title, config.Icon)
+    window:SetOpenIcon(nil, config.Icon)
 
     openButton.Activated:Connect(function()
         if not openDragged then
@@ -668,27 +675,42 @@ function LaunvorUI:CreateWindow(config)
     return window
 end
 
-function Window:SetOpenContent(title, iconName)
-    for _, child in ipairs(self.OpenButton:GetChildren()) do
-        if child:IsA("ImageLabel") or child:IsA("TextLabel") then
-            child:Destroy()
-        end
+function Window:SetOpenIcon(image, iconName)
+    local old = self.OpenButton:FindFirstChild("OpenIcon")
+
+    if old then
+        old:Destroy()
     end
 
-    Icon(self.OpenButton, iconName, 18, Theme.Text, { LayoutOrder = 1 })
+    if type(image) == "number" and image > 0 then
+        image = "rbxthumb://type=Asset&id=" .. image .. "&w=150&h=150"
+    end
 
-    Label(title, 13, {
-        Font = Enum.Font.GothamBold,
-        TextWrapped = false,
-        AutomaticSize = Enum.AutomaticSize.XY,
-        Size = UDim2.fromOffset(0, 0),
-        LayoutOrder = 2,
-    }).Parent = self.OpenButton
+    local center = {
+        Name = "OpenIcon",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+    }
+
+    if type(image) == "string" and image ~= "" then
+        center.BackgroundTransparency = 1
+        center.Size = UDim2.new(1, -8, 1, -8)
+        center.Image = image
+        center.Parent = self.OpenButton
+
+        Corner(10).Parent = New("ImageLabel", center)
+        self.OpenButton.Text = ""
+    elseif not Icon(self.OpenButton, iconName, 26, Theme.Text, center) then
+        self.OpenButton.Text = "L"
+        self.OpenButton.TextColor3 = Theme.Text
+        self.OpenButton.TextSize = 20
+        self.OpenButton.Font = Enum.Font.GothamBold
+    end
 end
 
 function Window:EditOpenButton(config)
     self.OpenConfig.Draggable = config.Draggable ~= false
-    self:SetOpenContent(config.Title or self.Title, config.Icon)
+    self:SetOpenIcon(config.Image, config.Icon)
 
     local corner = self.OpenButton:FindFirstChildOfClass("UICorner")
 
@@ -751,15 +773,18 @@ end
 ---------------------------------------------------------------- TAB
 
 function Window:Select(tab)
+    local gradient = type(Theme.Accent) == "table"
+
     for _, other in ipairs(self.Tabs) do
         local active = other == tab
 
         other.Page.Visible = active
-        other.Handle.BackgroundColor3 = active and Theme.Accent or Surface(0.07)
 
-        if type(Theme.Accent) == "table" then
-            other.Handle.BackgroundColor3 = active and Color3.new(1, 1, 1) or Surface(0.07)
+        if gradient then
             other.Gradient.Enabled = active
+            other.Handle.BackgroundColor3 = active and Color3.new(1, 1, 1) or Surface(0.07)
+        else
+            other.Handle.BackgroundColor3 = active and Theme.Accent or Surface(0.07)
         end
     end
 end
@@ -882,12 +907,27 @@ function Tab:Row(config, controlWidth, clickable)
 end
 
 function Tab:Section(config)
-    local label = self:Add(Label(config.Title, 13, {
-        Font = Enum.Font.GothamBold,
-        TextColor3 = Theme.Icon,
+    local holder = self:Add(New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 24),
     }))
 
-    Pad(2, 4).Parent = label
+    New("Frame", {
+        BackgroundColor3 = Theme.Outline,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 2, 0.5, 2),
+        Size = UDim2.fromOffset(3, 13),
+        Parent = holder,
+    }, { Corner(2) })
+
+    Label(config.Title, 13, {
+        Font = Enum.Font.GothamBold,
+        TextColor3 = Theme.Icon,
+        AutomaticSize = Enum.AutomaticSize.None,
+        Position = UDim2.fromOffset(12, 2),
+        Size = UDim2.new(1, -12, 1, 0),
+    }).Parent = holder
 end
 
 function Tab:Space()
@@ -949,6 +989,7 @@ function Tab:Toggle(config)
     local row, header = self:Row(config, 40, true)
 
     local track = New("Frame", {
+        BackgroundColor3 = element.Value and Theme.Outline or Surface(0.18),
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
         Size = UDim2.fromOffset(40, 22),
@@ -956,14 +997,17 @@ function Tab:Toggle(config)
     }, { Corner(11) })
 
     local knob = New("Frame", {
+        Position = UDim2.fromOffset(element.Value and 20 or 2, 2),
         BackgroundColor3 = Color3.new(1, 1, 1),
         Size = UDim2.fromOffset(18, 18),
         Parent = track,
     }, { Corner(9) })
 
     local function Render()
-        track.BackgroundColor3 = element.Value and Theme.Outline or Surface(0.18)
-        knob.Position = UDim2.fromOffset(element.Value and 20 or 2, 2)
+        local info = TweenInfo.new(0.15)
+
+        TweenService:Create(track, info, { BackgroundColor3 = element.Value and Theme.Outline or Surface(0.18) }):Play()
+        TweenService:Create(knob, info, { Position = UDim2.fromOffset(element.Value and 20 or 2, 2) }):Play()
     end
 
     function element:Set(value)
