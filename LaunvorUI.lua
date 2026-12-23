@@ -2,6 +2,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
@@ -155,6 +156,27 @@ local function Run(callback, ...)
     end
 end
 
+local function Tween(object, duration, goal, style, direction)
+    TweenService:Create(
+        object,
+        TweenInfo.new(duration, style or Enum.EasingStyle.Quart, direction or Enum.EasingDirection.Out),
+        goal
+    ):Play()
+end
+
+local function ImageUrl(id, size)
+    if type(id) == "number" and id > 0 then
+        return "rbxthumb://type=Asset&id=" .. id .. "&w=" .. size .. "&h=" .. size
+    end
+
+    return type(id) == "string" and id ~= "" and id or nil
+end
+
+local function PopIn(object, from)
+    local scale = New("UIScale", { Scale = from, Parent = object })
+    Tween(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
 local function GetGui()
     if Gui and Gui.Parent then
         return Gui
@@ -207,6 +229,8 @@ function LaunvorUI:Notify(config)
         Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
     })
 
+    PopIn(card, 0.7)
+
     task.delay(config.Duration or 3, function()
         card:Destroy()
     end)
@@ -241,6 +265,10 @@ function LaunvorUI:Popup(config)
         Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
     })
 
+    overlay.BackgroundTransparency = 1
+    Tween(overlay, 0.18, { BackgroundTransparency = 0.45 })
+    PopIn(card, 0.88)
+
     local row = New("Frame", {
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 32),
@@ -267,6 +295,180 @@ function LaunvorUI:Popup(config)
             Run(info.Callback)
         end)
     end
+end
+
+---------------------------------------------------------------- LOADING
+
+function LaunvorUI:LoadIcons()
+    return GetLucide() ~= nil
+end
+
+function LaunvorUI:Loading(config)
+    local card = New("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(300, 148),
+        BackgroundColor3 = Back,
+        ZIndex = 30,
+        Parent = GetGui(),
+    }, { Corner(12), Stroke(Line) })
+
+    local url = ImageUrl(config.Logo, 420)
+
+    if url then
+        New("ImageLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(20, 14),
+            Size = UDim2.new(1, -40, 0, 76),
+            Image = url,
+            ScaleType = Enum.ScaleType.Crop,
+            Parent = card,
+        })
+    else
+        Label(config.Title, 24, {
+            Font = Bold,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            AutomaticSize = Enum.AutomaticSize.None,
+            Position = UDim2.fromOffset(0, 34),
+            Size = UDim2.new(1, 0, 0, 30),
+            Parent = card,
+        })
+    end
+
+    local status = Label("Starting", 13, {
+        TextColor3 = Muted,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        AutomaticSize = Enum.AutomaticSize.None,
+        Position = UDim2.fromOffset(0, 96),
+        Size = UDim2.new(1, 0, 0, 16),
+        Parent = card,
+    })
+
+    local track = New("Frame", {
+        BackgroundColor3 = Field,
+        Position = UDim2.fromOffset(24, 122),
+        Size = UDim2.new(1, -48, 0, 4),
+        Parent = card,
+    }, { Corner(2) })
+
+    local fill = New("Frame", {
+        BackgroundColor3 = Blue,
+        Size = UDim2.fromScale(0, 1),
+        Parent = track,
+    }, { Corner(2) })
+
+    local scale = New("UIScale", { Scale = 0.85, Parent = card })
+    Tween(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+
+    local loading = {}
+
+    LaunvorUI.ActiveLoading = loading
+
+    function loading:Set(progress, text)
+        status.Text = text or status.Text
+        Tween(fill, 0.2, { Size = UDim2.fromScale(progress, 1) })
+    end
+
+    function loading:Finish()
+        local window = self.Window
+
+        if window then
+            self:Set(0.9, "Loading images")
+            pcall(ContentProvider.PreloadAsync, ContentProvider, { window.Main, window.OpenButton })
+        end
+
+        self:Set(1, "Ready")
+        task.wait(0.25)
+        Tween(scale, 0.18, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+        task.wait(0.18)
+
+        card:Destroy()
+        LaunvorUI.ActiveLoading = nil
+
+        if window and not window.Destroyed then
+            window:Open()
+        end
+    end
+
+    task.delay(25, function()
+        if LaunvorUI.ActiveLoading == loading then
+            loading:Finish()
+        end
+    end)
+
+    return loading
+end
+
+---------------------------------------------------------------- ANIMATION
+
+local function OpenTarget(window)
+    local position = window.OpenButton.Position
+
+    return UDim2.new(position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset + 23)
+end
+
+function Window:Open()
+    self.Main.Visible = true
+    self.Scale.Scale = self.BaseScale * 0.85
+    Tween(self.Scale, 0.25, { Scale = self.BaseScale }, Enum.EasingStyle.Back)
+end
+
+function Window:Minimize()
+    if self.Animating then
+        return
+    end
+
+    self.Animating = true
+
+    local home = self.Main.Position
+
+    Tween(self.Main, 0.22, { Position = OpenTarget(self) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+    Tween(self.Scale, 0.22, { Scale = 0.08 }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+
+    task.delay(0.22, function()
+        self.Main.Visible = false
+        self.Main.Position = home
+        self.OpenButton.Visible = true
+        self.OpenScale.Scale = 0.4
+        Tween(self.OpenScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+        self.Animating = false
+    end)
+end
+
+function Window:Restore()
+    if self.Animating then
+        return
+    end
+
+    self.Animating = true
+
+    local home = self.Main.Position
+
+    self.OpenButton.Visible = false
+    self.Main.Position = OpenTarget(self)
+    self.Scale.Scale = 0.08
+    self.Main.Visible = true
+
+    Tween(self.Main, 0.25, { Position = home })
+    Tween(self.Scale, 0.25, { Scale = self.BaseScale })
+
+    task.delay(0.25, function()
+        self.Animating = false
+    end)
+end
+
+function Window:Close()
+    if self.Animating then
+        return
+    end
+
+    self.Animating = true
+
+    Tween(self.Scale, 0.18, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+
+    task.delay(0.18, function()
+        self:Destroy()
+    end)
 end
 
 ---------------------------------------------------------------- DRAG
@@ -451,17 +653,25 @@ function LaunvorUI:CreateWindow(config)
         Size = UDim2.fromOffset(Width, Height),
         BackgroundColor3 = Back,
         ClipsDescendants = true,
+        Visible = LaunvorUI.ActiveLoading == nil,
         Parent = gui,
     }, { Corner(10), Stroke(Line), scale })
 
     window.Main = main
+    window.Scale = scale
+    window.BaseScale = 1
+
+    if LaunvorUI.ActiveLoading then
+        LaunvorUI.ActiveLoading.Window = window
+    end
 
     local function Rescale()
         local camera = workspace.CurrentCamera
 
         if camera then
             local view = camera.ViewportSize
-            scale.Scale = math.clamp(math.min((view.X - 40) / Width, (view.Y - 80) / Height), 0.5, 1)
+            window.BaseScale = math.clamp(math.min((view.X - 40) / Width, (view.Y - 80) / Height), 0.5, 1)
+            scale.Scale = window.BaseScale
         end
     end
 
@@ -493,7 +703,19 @@ function LaunvorUI:CreateWindow(config)
         Parent = topBar,
     }, { Corner(8) })
 
-    Icon(badge, config.Icon, 20, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
+    local badgeUrl = ImageUrl(config.Image, 150)
+
+    if badgeUrl then
+        badge.BackgroundTransparency = 1
+        New("ImageLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            Image = badgeUrl,
+            Parent = badge,
+        }, { Corner(8) })
+    else
+        Icon(badge, config.Icon, 20, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
+    end
 
     Label(window.Title, 18, {
         Font = Bold,
@@ -645,9 +867,10 @@ function LaunvorUI:CreateWindow(config)
         Size = UDim2.fromOffset(46, 46),
         BackgroundColor3 = Blue,
         Parent = gui,
-    }, { Corner(12), Stroke(White) })
+    }, { Corner(12) })
 
     window.OpenButton = openButton
+    window.OpenScale = New("UIScale", { Parent = openButton })
 
     local openDragged = false
     local openOrigin
@@ -666,14 +889,12 @@ function LaunvorUI:CreateWindow(config)
 
     openButton.Activated:Connect(function()
         if not openDragged then
-            openButton.Visible = false
-            main.Visible = true
+            window:Restore()
         end
     end)
 
     window.MinimizeButton.Activated:Connect(function()
-        main.Visible = false
-        openButton.Visible = true
+        window:Minimize()
     end)
 
     window.CloseButton.Activated:Connect(function()
@@ -686,7 +907,7 @@ function LaunvorUI:CreateWindow(config)
                     Title = "Close",
                     Variant = "Primary",
                     Callback = function()
-                        window:Destroy()
+                        window:Close()
                     end,
                 },
             },
@@ -703,9 +924,10 @@ function Window:SetOpenIcon(image, iconName)
         old:Destroy()
     end
 
-    if type(image) == "number" and image > 0 then
-        image = "rbxthumb://type=Asset&id=" .. image .. "&w=150&h=150"
-    end
+    local url = ImageUrl(image, 150)
+
+    self.OpenButton.Text = ""
+    self.OpenButton.BackgroundTransparency = url and 1 or 0
 
     local center = {
         Name = "OpenIcon",
@@ -713,12 +935,12 @@ function Window:SetOpenIcon(image, iconName)
         Position = UDim2.fromScale(0.5, 0.5),
     }
 
-    if type(image) == "string" and image ~= "" then
+    if url then
         center.BackgroundTransparency = 1
-        center.Size = UDim2.new(1, -8, 1, -8)
-        center.Image = image
+        center.Size = UDim2.fromScale(1, 1)
+        center.Image = url
         center.Parent = self.OpenButton
-        New("ImageLabel", center)
+        New("ImageLabel", center, { Corner(12) })
     elseif not Icon(self.OpenButton, iconName, 24, center) then
         self.OpenButton.Text = "L"
         self.OpenButton.TextColor3 = White
