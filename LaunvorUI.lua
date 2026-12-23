@@ -1,796 +1,1082 @@
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
-local HttpService = game:GetService("HttpService")
-local Lighting = game:GetService("Lighting")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local SupportedPlaceIds = { 116495829188952 }
-local SettingsFolder = "launvor/deadrails"
-local SettingsFile = SettingsFolder .. "/lobby.json"
-local GameModes = { "Normal", "Endless", "Snowbound", "BiteSized", "ScorchedEarth", "DeepFreeze", "ChristmasEvent2025" }
-local Difficulties = { "Normal", "Hard", "Extreme", "Nightmare" }
-local MaxMembersValues = { "1", "2", "3", "4" }
-local ReserveTimeout = 3
-local CreateTimeout = 4
-local MaxFailures = 3
+local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
-local LaunvorUI
-local Window
-local GameModeDropdown
-local DifficultyDropdown
-local MaxMembersDropdown
-local PrivatePartyToggle
-local AllowInvadersToggle
-local AutoPlayToggle
-local AntiAfkToggle
-local FpsBoosterToggle
+local Blue = Color3.fromHex("#2563eb")
+local Back = Color3.fromHex("#0d1526")
+local Strip = Color3.fromHex("#111c33")
+local Field = Color3.fromHex("#19284a")
+local Line = Color3.fromHex("#243660")
+local White = Color3.fromHex("#eef3ff")
+local Muted = Color3.fromHex("#8a9bc0")
 
-local Settings = {}
-local Defaults = {}
-local TabKeys = {}
-local Appliers = {}
-local Elements = {}
+local Regular = Enum.Font.BuilderSans
+local Medium = Enum.Font.BuilderSansMedium
+local Bold = Enum.Font.BuilderSansBold
 
-local PartyConnections = {}
-local PartyBusy = false
-local InParty = false
-local LastReservedAt = -math.huge
-local LastJoinedAt = -math.huge
-local AutoPlayEnabled = false
-local AutoPlayRunning = false
+local Width, Height = 440, 280
 
-local AntiAfkConnection
+local LaunvorUI = {}
+local Window = {}
+Window.__index = Window
+local Tab = {}
+Tab.__index = Tab
 
-local FpsBoosterOn = false
-local FpsEffects = setmetatable({}, { __mode = "k" })
-local FpsConnections = {}
-local FpsGlobalShadows
-local FpsQuality
+local Lucide
+local LucideTried = false
+local Gui
+local NotifyHolder
 
----------------------------------------------------------------- FUNCTIONS
+---------------------------------------------------------------- HELPERS
 
----------------- Notif
+local function New(className, props, children)
+    local object = Instance.new(className)
 
-local function Notif(content, icon, title)
-    LaunvorUI:Notify({
-        Title = title or "Launvor",
-        Content = content,
-        Duration = 3,
-        Icon = icon or "check",
+    if className ~= "ScreenGui" and not className:find("^UI") then
+        object.BorderSizePixel = 0
+    end
+
+    for key, value in pairs(props or {}) do
+        object[key] = value
+    end
+
+    for _, child in ipairs(children or {}) do
+        child.Parent = object
+    end
+
+    return object
+end
+
+local function Stroke(color)
+    return New("UIStroke", { Color = color, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+end
+
+local function Pad(x, y)
+    return New("UIPadding", {
+        PaddingLeft = UDim.new(0, x),
+        PaddingRight = UDim.new(0, x),
+        PaddingTop = UDim.new(0, y),
+        PaddingBottom = UDim.new(0, y),
     })
 end
 
----------------- Place
-
-local function IsSupportedPlace()
-    for _, placeId in ipairs(SupportedPlaceIds) do
-        if game.PlaceId == placeId then
-            return true
-        end
-    end
-
-    return false
-end
-
----------------- Settings
-
-local function ReadSettings()
-    if type(isfile) ~= "function" or type(readfile) ~= "function" then
-        return
-    end
-
-    local ok, decoded = pcall(function()
-        if not isfile(SettingsFile) then
-            return nil
-        end
-
-        return HttpService:JSONDecode(readfile(SettingsFile))
-    end)
-
-    if ok and type(decoded) == "table" then
-        Settings = decoded
-    end
-end
-
-local function WriteSettings()
-    if type(writefile) ~= "function" then
-        return
-    end
-
-    pcall(function()
-        if type(isfolder) == "function" and type(makefolder) == "function" then
-            if not isfolder("launvor") then
-                makefolder("launvor")
-            end
-
-            if not isfolder(SettingsFolder) then
-                makefolder(SettingsFolder)
-            end
-        end
-
-        writefile(SettingsFile, HttpService:JSONEncode(Settings))
-    end)
-end
-
-local function NoApply() end
-
-local function RegisterSetting(tabName, key, default, applier)
-    Defaults[key] = default
-    Appliers[key] = applier or NoApply
-    TabKeys[tabName] = TabKeys[tabName] or {}
-    table.insert(TabKeys[tabName], key)
-
-    if type(Settings[key]) ~= type(default) then
-        Settings[key] = default
-    end
-
-    return Settings[key]
-end
-
-local function UpdateSetting(key, value)
-    Settings[key] = value
-    WriteSettings()
-end
-
-local function ApplySavedSettings()
-    for key, applier in pairs(Appliers) do
-        applier(Settings[key])
-    end
-end
-
----------------- Reset
-
-local function SetElementValue(element, value)
-    pcall(function()
-        if type(element.Select) == "function" then
-            element:Select(value)
-        else
-            element:Set(value)
-        end
-    end)
-end
-
-local function ResetTabSettings(tabName)
-    for _, key in ipairs(TabKeys[tabName] or {}) do
-        Settings[key] = Defaults[key]
-        Appliers[key](Defaults[key])
-
-        if Elements[key] then
-            SetElementValue(Elements[key], Defaults[key])
-        end
-    end
-
-    WriteSettings()
-    Notif(tabName .. " settings reset to default", "refresh-cw")
-end
-
-local function ConfirmResetTab(tabName)
-    LaunvorUI:Popup({
-        Title = "Reset " .. tabName,
-        Icon = "refresh-cw",
-        Content = "Every setting in this tab goes back to its default value.",
-        Buttons = {
-            {
-                Title = "Cancel",
-                Callback = function() end,
-                Variant = "Tertiary",
-            },
-            {
-                Title = "Reset",
-                Icon = "refresh-cw",
-                Variant = "Primary",
-                Callback = function()
-                    ResetTabSettings(tabName)
-                end,
-            },
-        },
+local function List(direction, spacing, props)
+    local layout = New("UIListLayout", {
+        FillDirection = direction,
+        Padding = UDim.new(0, spacing),
+        SortOrder = Enum.SortOrder.LayoutOrder,
     })
-end
 
-local function CreateResetCallback(tabName)
-    return function()
-        ConfirmResetTab(tabName)
-    end
-end
-
----------------- Party
-
-local function FirstValue(value)
-    if type(value) == "table" then
-        return value[1]
+    for key, value in pairs(props or {}) do
+        layout[key] = value
     end
 
-    return value
+    return layout
 end
 
-local function GetRoot()
-    local character = Players.LocalPlayer.Character
-    return character and character:FindFirstChild("HumanoidRootPart")
+local function Label(text, size, props)
+    local label = New("TextLabel", {
+        BackgroundTransparency = 1,
+        Font = Regular,
+        Text = tostring(text or ""),
+        TextSize = size,
+        TextColor3 = White,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Size = UDim2.new(1, 0, 0, 0),
+    })
+
+    for key, value in pairs(props or {}) do
+        label[key] = value
+    end
+
+    return label
 end
 
-local function GetNetworkFolder()
-    local shared = ReplicatedStorage:FindFirstChild("Shared")
-    local universe = shared and shared:FindFirstChild("Universe")
-    local network = universe and universe:FindFirstChild("Network")
+local function GetLucide()
+    if not LucideTried then
+        LucideTried = true
 
-    return network and network:FindFirstChild("RemoteEvent")
-end
+        local ok, result = pcall(function()
+            return loadstring(game:HttpGet(LucideUrl))()
+        end)
 
-local function GetPartyRemote(name)
-    local folder = GetNetworkFolder()
-
-    return folder and folder:FindFirstChild(name)
-end
-
-local function OnPartyZoneReserved()
-    LastReservedAt = os.clock()
-end
-
-local function OnPartyJoined()
-    LastJoinedAt = os.clock()
-    InParty = true
-end
-
-local function OnPartyExited()
-    InParty = false
-end
-
-local function ConnectPartyEvents()
-    local handlers = {
-        PartyZoneReserved = OnPartyZoneReserved,
-        JoinnedParty = OnPartyJoined,
-        ExitParty = OnPartyExited,
-    }
-
-    for name, handler in pairs(handlers) do
-        local remote = GetPartyRemote(name)
-
-        if remote then
-            table.insert(PartyConnections, remote.OnClientEvent:Connect(handler))
+        if ok then
+            Lucide = result
         end
     end
+
+    return Lucide
 end
 
-local function IsZoneFree(zone)
-    local board = zone:FindFirstChild("BillboardGui")
-    local count = board and board:FindFirstChild("PlayerCount")
+local function Icon(parent, name, size, props)
+    local library = name and GetLucide()
 
-    if not count or not count:IsA("TextLabel") then
-        return false
-    end
-
-    return count.Text:match("^(%d+)/") == "0"
-end
-
-local function IsZoneAllowed(zone, mode)
-    local forced = zone:GetAttribute("ForcedGameMode")
-
-    if forced == nil then
-        return true
-    end
-
-    return forced == mode
-end
-
-local function FindFreeZone(mode)
-    local zones = workspace:FindFirstChild("PartyZones")
-
-    if not zones then
+    if not library then
         return nil
     end
 
-    local fallback
+    local ok, asset = pcall(library.GetAsset, name, 48)
 
-    for _, zone in ipairs(zones:GetChildren()) do
-        if zone:FindFirstChild("Hitbox") and IsZoneAllowed(zone, mode) and IsZoneFree(zone) then
-            if zone:GetAttribute("ForcedGameMode") == mode then
-                return zone
-            end
-
-            fallback = fallback or zone
-        end
+    if not ok or not asset then
+        return nil
     end
 
-    return fallback
-end
+    local image = New("ImageLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromOffset(size, size),
+        Image = asset.Url,
+        ImageRectSize = asset.ImageRectSize,
+        ImageRectOffset = asset.ImageRectOffset,
+        ImageColor3 = White,
+    })
 
-local function BuildPartyArgs()
-    return {
-        isPrivate = Settings.IsPrivate == true,
-        gameMode = Settings.GameMode,
-        difficulty = Settings.Difficulty,
-        allowInvaders = Settings.AllowInvaders == true,
-        maxMembers = tonumber(Settings.MaxMembers) or 1,
-        trainId = "default",
-    }
-end
-
-local function WaitUntilAfter(read, since, timeout)
-    local deadline = os.clock() + timeout
-
-    while os.clock() < deadline do
-        if read() >= since then
-            return true
-        end
-
-        task.wait(0.05)
+    for key, value in pairs(props or {}) do
+        image[key] = value
     end
 
-    return read() >= since
+    image.Parent = parent
+
+    return image
 end
 
-local function TouchZone(root, hitbox)
-    pcall(function()
-        firetouchinterest(root, hitbox, 0)
-        firetouchinterest(root, hitbox, 1)
+local function Run(callback, ...)
+    if callback then
+        task.spawn(callback, ...)
+    end
+end
+
+local function GetGui()
+    if Gui and Gui.Parent then
+        return Gui
+    end
+
+    Gui = New("ScreenGui", {
+        Name = "LaunvorUI",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 999,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    })
+
+    local ok = pcall(function()
+        Gui.Parent = type(gethui) == "function" and gethui() or game:GetService("CoreGui")
+    end)
+
+    if not ok then
+        Gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+    end
+
+    NotifyHolder = New("Frame", {
+        BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -12, 0, 48),
+        Size = UDim2.new(0, 240, 1, -60),
+        ZIndex = 50,
+        Parent = Gui,
+    }, { List(Enum.FillDirection.Vertical, 6) })
+
+    return Gui
+end
+
+---------------------------------------------------------------- NOTIFY
+
+function LaunvorUI:Notify(config)
+    GetGui()
+
+    local card = New("Frame", {
+        BackgroundColor3 = Strip,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Parent = NotifyHolder,
+    }, {
+        Stroke(Blue),
+        Pad(10, 8),
+        List(Enum.FillDirection.Vertical, 1),
+        Label(config.Title, 14, { Font = Bold, LayoutOrder = 1 }),
+        Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
+    })
+
+    task.delay(config.Duration or 3, function()
+        card:Destroy()
     end)
 end
 
-local function AttemptParty()
-    local remote = GetPartyRemote("CreateParty")
+---------------------------------------------------------------- POPUP
 
-    if not remote then
-        Notif("CreateParty remote not found", "x", "Party")
-        return false
-    end
+function LaunvorUI:Popup(config)
+    local overlay = New("TextButton", {
+        AutoButtonColor = false,
+        Text = "",
+        BackgroundColor3 = Color3.new(0, 0, 0),
+        BackgroundTransparency = 0.45,
+        Size = UDim2.fromScale(1, 1),
+        ZIndex = 40,
+        Parent = GetGui(),
+    })
 
-    local mode = Settings.GameMode
-    local zone = FindFreeZone(mode)
+    local card = New("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(290, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = Back,
+        Parent = overlay,
+    }, {
+        Stroke(Blue),
+        Pad(14, 12),
+        List(Enum.FillDirection.Vertical, 8),
+        Label(config.Title, 16, { Font = Bold, LayoutOrder = 1 }),
+        Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
+    })
 
-    if not zone then
-        Notif("No free party zone for " .. tostring(mode), "x", "Party")
-        return false
-    end
+    local row = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 32),
+        LayoutOrder = 3,
+        Parent = card,
+    }, {
+        List(Enum.FillDirection.Horizontal, 6, { HorizontalAlignment = Enum.HorizontalAlignment.Right }),
+    })
 
-    local root = GetRoot()
+    for index, info in ipairs(config.Buttons or {}) do
+        local button = New("TextButton", {
+            BackgroundColor3 = info.Variant == "Primary" and Blue or Field,
+            Font = Medium,
+            Text = info.Title,
+            TextSize = 14,
+            TextColor3 = White,
+            Size = UDim2.fromOffset(88, 32),
+            LayoutOrder = index,
+            Parent = row,
+        })
 
-    if not root then
-        Notif("Character not ready", "x", "Party")
-        return false
-    end
-
-    local hitbox = zone:FindFirstChild("Hitbox")
-    local since = os.clock()
-
-    if type(firetouchinterest) == "function" then
-        TouchZone(root, hitbox)
-    end
-
-    local reserved = WaitUntilAfter(function()
-        return LastReservedAt
-    end, since, ReserveTimeout)
-
-    if not reserved then
-        Notif("Zone " .. zone.Name .. " was not reserved", "x", "Party")
-        return false
-    end
-
-    local joinedSince = os.clock()
-    local args = BuildPartyArgs()
-
-    local sent = pcall(function()
-        remote:FireServer(args)
-    end)
-
-    if not sent then
-        Notif("Create party failed", "x", "Party")
-        return false
-    end
-
-    local created = WaitUntilAfter(function()
-        return LastJoinedAt
-    end, joinedSince, CreateTimeout)
-
-    if not created then
-        Notif("Party was not created (" .. tostring(args.gameMode) .. " / " .. tostring(args.difficulty) .. ")", "x", "Party")
-        return false
-    end
-
-    Notif("Party created: " .. tostring(args.gameMode) .. " / " .. tostring(args.difficulty), "check", "Party")
-
-    return true
-end
-
-local function CreateParty()
-    if PartyBusy then
-        return false
-    end
-
-    PartyBusy = true
-
-    local ok, result = pcall(AttemptParty)
-
-    PartyBusy = false
-
-    return ok and result == true
-end
-
-local function CreatePartyAsync()
-    task.spawn(CreateParty)
-end
-
----------------- Auto Play
-
-local function ApplyAutoPlay(state)
-    AutoPlayEnabled = state
-
-    if not state or AutoPlayRunning then
-        return
-    end
-
-    AutoPlayRunning = true
-
-    task.spawn(function()
-        local failures = 0
-
-        while AutoPlayEnabled do
-            if not InParty and not PartyBusy and GetRoot() and FindFreeZone(Settings.GameMode) then
-                if CreateParty() then
-                    failures = 0
-                else
-                    failures = failures + 1
-                end
-
-                if failures >= MaxFailures then
-                    AutoPlayEnabled = false
-                    UpdateSetting("AutoPlay", false)
-
-                    if Elements.AutoPlay then
-                        SetElementValue(Elements.AutoPlay, false)
-                    end
-
-                    Notif("Auto Play stopped after " .. MaxFailures .. " failed attempts", "x", "Party")
-                    break
-                end
-            end
-
-            task.wait()
-        end
-
-        AutoPlayRunning = false
-    end)
-end
-
-local function SetAutoPlay(state)
-    UpdateSetting("AutoPlay", state)
-    ApplyAutoPlay(state)
-end
-
----------------- Party Options
-
-local function SetGameMode(value)
-    local picked = FirstValue(value)
-
-    if picked then
-        UpdateSetting("GameMode", picked)
+        button.Activated:Connect(function()
+            overlay:Destroy()
+            Run(info.Callback)
+        end)
     end
 end
 
-local function SetDifficulty(value)
-    local picked = FirstValue(value)
+---------------------------------------------------------------- DRAG
 
-    if picked then
-        UpdateSetting("Difficulty", picked)
-    end
+function Window:Connect(signal, handler)
+    local connection = signal:Connect(handler)
+    table.insert(self.Connections, connection)
+
+    return connection
 end
 
-local function SetMaxMembers(value)
-    local picked = FirstValue(value)
+function Window:Draggable(object, onStart, onMove, onEnd, mouseOnly)
+    self:Connect(object.InputBegan, function(input)
+        local kind = input.UserInputType
+        local isTouch = kind == Enum.UserInputType.Touch
 
-    if picked then
-        UpdateSetting("MaxMembers", tostring(picked))
-    end
-end
-
-local function SetPrivateParty(state)
-    UpdateSetting("IsPrivate", state)
-end
-
-local function SetAllowInvaders(state)
-    UpdateSetting("AllowInvaders", state)
-end
-
----------------- Anti AFK
-
-local function PressAntiAfk()
-    pcall(function()
-        local virtualUser = game:GetService("VirtualUser")
-
-        virtualUser:CaptureController()
-        virtualUser:ClickButton2(Vector2.new())
-    end)
-end
-
-local function ApplyAntiAfk(state)
-    if state then
-        if AntiAfkConnection then
+        if kind ~= Enum.UserInputType.MouseButton1 and (mouseOnly or not isTouch) then
             return
         end
 
-        AntiAfkConnection = Players.LocalPlayer.Idled:Connect(PressAntiAfk)
-        return
-    end
+        self.Drag = { Input = input, Touch = isTouch, Start = input.Position, Move = onMove, End = onEnd }
 
-    if AntiAfkConnection then
-        AntiAfkConnection:Disconnect()
-        AntiAfkConnection = nil
-    end
-end
-
-local function SetAntiAfk(state)
-    UpdateSetting("AntiAfk", state)
-    ApplyAntiAfk(state)
-end
-
----------------- FPS Booster
-
-local function IsFpsTarget(obj)
-    return obj:IsA("ParticleEmitter")
-        or obj:IsA("Trail")
-        or obj:IsA("Beam")
-        or obj:IsA("Fire")
-        or obj:IsA("Smoke")
-        or obj:IsA("Sparkles")
-        or obj:IsA("PostEffect")
-end
-
-local function DisableFpsTarget(obj)
-    if FpsEffects[obj] == nil then
-        FpsEffects[obj] = obj.Enabled
-    end
-
-    obj.Enabled = false
-end
-
-local function OnFpsDescendantAdded(obj)
-    if IsFpsTarget(obj) then
-        DisableFpsTarget(obj)
-    end
-end
-
-local function ApplyFpsBooster(state)
-    if state == FpsBoosterOn then
-        return
-    end
-
-    FpsBoosterOn = state
-
-    if state then
-        FpsGlobalShadows = Lighting.GlobalShadows
-        Lighting.GlobalShadows = false
-
-        pcall(function()
-            FpsQuality = settings().Rendering.QualityLevel
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-        end)
-
-        table.insert(FpsConnections, workspace.DescendantAdded:Connect(OnFpsDescendantAdded))
-        table.insert(FpsConnections, Lighting.DescendantAdded:Connect(OnFpsDescendantAdded))
-
-        task.spawn(function()
-            local checked = 0
-
-            for _, container in ipairs({ workspace, Lighting }) do
-                for _, obj in ipairs(container:GetDescendants()) do
-                    if not FpsBoosterOn then
-                        return
-                    end
-
-                    if IsFpsTarget(obj) then
-                        DisableFpsTarget(obj)
-                    end
-
-                    checked = checked + 1
-
-                    if checked % 2000 == 0 then
-                        task.wait()
-                    end
-                end
-            end
-        end)
-
-        return
-    end
-
-    for _, connection in ipairs(FpsConnections) do
-        connection:Disconnect()
-    end
-
-    FpsConnections = {}
-
-    for obj, enabled in pairs(FpsEffects) do
-        if obj.Parent then
-            obj.Enabled = enabled
-        end
-
-        FpsEffects[obj] = nil
-    end
-
-    if FpsGlobalShadows ~= nil then
-        Lighting.GlobalShadows = FpsGlobalShadows
-    end
-
-    pcall(function()
-        if FpsQuality ~= nil then
-            settings().Rendering.QualityLevel = FpsQuality
+        if onStart then
+            onStart(input)
         end
     end)
 end
 
-local function SetFpsBooster(state)
-    UpdateSetting("FpsBooster", state)
-    ApplyFpsBooster(state)
+function Window:ListenDrag()
+    self:Connect(UserInputService.InputChanged, function(input)
+        local drag = self.Drag
+
+        if not drag then
+            return
+        end
+
+        local matches
+
+        if drag.Touch then
+            matches = input == drag.Input
+        else
+            matches = input.UserInputType == Enum.UserInputType.MouseMovement
+        end
+
+        if matches then
+            drag.Move(input.Position - drag.Start, input.Position)
+        end
+    end)
+
+    self:Connect(UserInputService.InputEnded, function(input)
+        local drag = self.Drag
+
+        if not drag then
+            return
+        end
+
+        if input == drag.Input or (not drag.Touch and input.UserInputType == Enum.UserInputType.MouseButton1) then
+            self.Drag = nil
+
+            if drag.End then
+                drag.End()
+            end
+        end
+    end)
 end
 
----------------------------------------------------------------- LOADER
-
-LaunvorUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/d4nteenc-hub/Launvor-Hub/refs/heads/main/LaunvorUI.lua"))()
-
-if not IsSupportedPlace() then
-    Notif("Unsupported place (PlaceId " .. game.PlaceId .. "), script stopped", "x")
-    return
+local function Offset(origin, delta)
+    return UDim2.new(origin.X.Scale, origin.X.Offset + delta.X, origin.Y.Scale, origin.Y.Offset + delta.Y)
 end
 
-ReadSettings()
+---------------------------------------------------------------- WINDOW
 
-Window = LaunvorUI:CreateWindow({
-    Title = "Launvor Hub",
-    Icon = "gamepad-2",
-    Author = "Dead Rails Lobby",
-})
+function LaunvorUI:CreateWindow(config)
+    local environment = type(getgenv) == "function" and getgenv() or _G
 
-Window:Tag({
-    Title = "v1.2",
-})
+    if environment.LaunvorWindow then
+        pcall(environment.LaunvorWindow.Destroy, environment.LaunvorWindow)
+    end
 
-Window:EditOpenButton({
-    Image = 0,
-    Icon = "gamepad-2",
-    Draggable = true,
-})
+    local window = setmetatable({
+        Connections = {},
+        CloseHooks = {},
+        Tabs = {},
+        Title = config.Title or "Launvor Hub",
+        OpenDraggable = true,
+    }, Window)
 
-Window:OnClose(ApplyAutoPlay, false)
-Window:OnClose(ApplyAntiAfk, false)
-Window:OnClose(ApplyFpsBooster, false)
+    environment.LaunvorWindow = window
 
----------------------------------------------------------------- TAB PARTY
+    local gui = GetGui()
+    window:ListenDrag()
 
-local PartyTab = Window:Tab({
-    Title = "Party",
-    Icon = "users",
-    Locked = false,
-})
+    local scale = New("UIScale")
 
-PartyTab:Section({
-    Title = "Game",
-})
+    local main = New("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(Width, Height),
+        BackgroundColor3 = Back,
+        ClipsDescendants = true,
+        Parent = gui,
+    }, { Stroke(Blue), scale })
 
-GameModeDropdown = PartyTab:Dropdown({
-    Title = "Game Mode",
-    Desc = "Endless works in every zone, other modes only in the main zones",
-    Values = GameModes,
-    Value = RegisterSetting("Party", "GameMode", "Normal"),
-    Callback = SetGameMode,
-})
+    window.Main = main
 
-Elements.GameMode = GameModeDropdown
+    local function Rescale()
+        local camera = workspace.CurrentCamera
 
-DifficultyDropdown = PartyTab:Dropdown({
-    Title = "Difficulty",
-    Desc = "Locked difficulties may be refused by the server",
-    Values = Difficulties,
-    Value = RegisterSetting("Party", "Difficulty", "Normal"),
-    Callback = SetDifficulty,
-})
+        if camera then
+            local view = camera.ViewportSize
+            scale.Scale = math.clamp(math.min((view.X - 40) / Width, (view.Y - 80) / Height), 0.5, 1)
+        end
+    end
 
-Elements.Difficulty = DifficultyDropdown
+    Rescale()
 
-PartyTab:Section({
-    Title = "Players",
-})
+    if workspace.CurrentCamera then
+        window:Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), Rescale)
+    end
 
-MaxMembersDropdown = PartyTab:Dropdown({
-    Title = "Max Players",
-    Desc = "Maximum players in the party",
-    Values = MaxMembersValues,
-    Value = RegisterSetting("Party", "MaxMembers", "1"),
-    Callback = SetMaxMembers,
-})
+    local topBar = New("Frame", {
+        BackgroundColor3 = Blue,
+        Size = UDim2.new(1, 0, 0, 36),
+        Active = true,
+        Parent = main,
+    })
 
-Elements.MaxMembers = MaxMembersDropdown
+    local mainOrigin
 
-PrivatePartyToggle = PartyTab:Toggle({
-    Title = "Private Party",
-    Desc = "Blocks late joins and invaders",
-    Value = RegisterSetting("Party", "IsPrivate", false),
-    Callback = SetPrivateParty,
-})
+    window:Draggable(topBar, function()
+        mainOrigin = main.Position
+    end, function(delta)
+        main.Position = Offset(mainOrigin, delta)
+    end)
 
-Elements.IsPrivate = PrivatePartyToggle
+    local titleRow = New("Frame", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(12, 0),
+        Size = UDim2.new(1, -90, 1, 0),
+        Parent = topBar,
+    }, {
+        List(Enum.FillDirection.Horizontal, 8, { VerticalAlignment = Enum.VerticalAlignment.Center }),
+    })
 
-AllowInvadersToggle = PartyTab:Toggle({
-    Title = "Allow Invaders",
-    Desc = "A stranger may hunt you one night",
-    Value = RegisterSetting("Party", "AllowInvaders", true),
-    Callback = SetAllowInvaders,
-})
+    window.TitleRow = titleRow
 
-Elements.AllowInvaders = AllowInvadersToggle
+    local function TitleText(text, size, font, order)
+        return Label(text, size, {
+            Font = font,
+            TextWrapped = false,
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Size = UDim2.fromOffset(0, 0),
+            LayoutOrder = order,
+            Parent = titleRow,
+        })
+    end
 
-PartyTab:Section({
-    Title = "Action",
-})
+    TitleText(window.Title, 17, Bold, 1)
 
-PartyTab:Button({
-    Title = "Create Party",
-    Desc = "Reserves a free zone and creates the party with the settings above",
-    Justify = "Center",
-    Callback = CreatePartyAsync,
-})
+    if config.Author then
+        TitleText(config.Author, 13, Regular, 2).TextTransparency = 0.25
+    end
 
-AutoPlayToggle = PartyTab:Toggle({
-    Title = "Auto Play",
-    Desc = "Creates a party as soon as a zone is free, stops after 3 failed attempts",
-    Value = RegisterSetting("Party", "AutoPlay", false, ApplyAutoPlay),
-    Callback = SetAutoPlay,
-})
+    local function TopButton(offset, iconName, fallback)
+        local button = New("TextButton", {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, offset, 0, 0),
+            Size = UDim2.fromOffset(38, 36),
+            BackgroundTransparency = 1,
+            Font = Bold,
+            Text = "",
+            TextSize = 16,
+            TextColor3 = White,
+            Parent = topBar,
+        })
 
-Elements.AutoPlay = AutoPlayToggle
+        local icon = Icon(button, iconName, 17, {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+        })
 
-PartyTab:Section({
-    Title = "Default",
-})
+        if not icon then
+            button.Text = fallback
+        end
 
-PartyTab:Button({
-    Title = "Reset to Default",
-    Desc = "Restores every setting in this tab",
-    Justify = "Center",
-    Callback = CreateResetCallback("Party"),
-})
+        return button
+    end
 
----------------------------------------------------------------- TAB SETTING
+    window.CloseButton = TopButton(0, "x", "X")
+    window.MinimizeButton = TopButton(-38, "minus", "-")
 
-local SettingTab = Window:Tab({
-    Title = "Setting",
-    Icon = "settings",
-    Locked = false,
-})
+    local strip = New("Frame", {
+        BackgroundColor3 = Strip,
+        Position = UDim2.fromOffset(0, 36),
+        Size = UDim2.new(1, 0, 0, 32),
+        Parent = main,
+    })
 
-SettingTab:Section({
-    Title = "Utility",
-})
+    New("Frame", {
+        BackgroundColor3 = Line,
+        Position = UDim2.new(0, 0, 1, -1),
+        Size = UDim2.new(1, 0, 0, 1),
+        Parent = strip,
+    })
 
-AntiAfkToggle = SettingTab:Toggle({
-    Title = "Anti AFK",
-    Desc = "Prevents the idle kick while you wait in the lobby",
-    Value = RegisterSetting("Setting", "AntiAfk", false, ApplyAntiAfk),
-    Callback = SetAntiAfk,
-})
+    local tabBar = New("ScrollingFrame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.X,
+        ScrollingDirection = Enum.ScrollingDirection.X,
+        ScrollBarThickness = 0,
+        Active = true,
+        Parent = strip,
+    }, { List(Enum.FillDirection.Horizontal, 0) })
 
-Elements.AntiAfk = AntiAfkToggle
+    window.TabBar = tabBar
 
-SettingTab:Section({
-    Title = "Performance",
-})
+    local canvasStart = 0
 
-FpsBoosterToggle = SettingTab:Toggle({
-    Title = "FPS Booster",
-    Desc = "Turns off particles, trails, beams and post effects, and lowers graphics quality",
-    Value = RegisterSetting("Setting", "FpsBooster", false, ApplyFpsBooster),
-    Callback = SetFpsBooster,
-})
+    window.StartTabDrag = function()
+        window.TabDragged = false
+        canvasStart = tabBar.CanvasPosition.X
+    end
 
-Elements.FpsBooster = FpsBoosterToggle
+    window.MoveTabDrag = function(delta)
+        if math.abs(delta.X) > 6 then
+            window.TabDragged = true
+        end
 
-SettingTab:Section({
-    Title = "Default",
-})
+        tabBar.CanvasPosition = Vector2.new(canvasStart - delta.X / scale.Scale, 0)
+    end
 
-SettingTab:Button({
-    Title = "Reset to Default",
-    Desc = "Restores every setting in this tab",
-    Justify = "Center",
-    Callback = CreateResetCallback("Setting"),
-})
+    window:Draggable(tabBar, window.StartTabDrag, window.MoveTabDrag, nil, true)
 
-ConnectPartyEvents()
-ApplySavedSettings()
+    window:Connect(tabBar.InputChanged, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseWheel then
+            tabBar.CanvasPosition = Vector2.new(tabBar.CanvasPosition.X - input.Position.Z * 50, 0)
+        end
+    end)
+
+    window.Body = New("Frame", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(0, 68),
+        Size = UDim2.new(1, 0, 1, -68),
+        Parent = main,
+    })
+
+    local openButton = New("TextButton", {
+        Text = "",
+        Visible = false,
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 12),
+        Size = UDim2.fromOffset(46, 46),
+        BackgroundColor3 = Blue,
+        Parent = gui,
+    })
+
+    window.OpenButton = openButton
+
+    local openDragged = false
+    local openOrigin
+
+    window:Draggable(openButton, function()
+        openDragged = false
+        openOrigin = openButton.Position
+    end, function(delta)
+        if window.OpenDraggable and delta.Magnitude > 6 then
+            openDragged = true
+            openButton.Position = Offset(openOrigin, delta)
+        end
+    end)
+
+    window:SetOpenIcon(nil, config.Icon)
+
+    openButton.Activated:Connect(function()
+        if not openDragged then
+            openButton.Visible = false
+            main.Visible = true
+        end
+    end)
+
+    window.MinimizeButton.Activated:Connect(function()
+        main.Visible = false
+        openButton.Visible = true
+    end)
+
+    window.CloseButton.Activated:Connect(function()
+        LaunvorUI:Popup({
+            Title = "Close " .. window.Title,
+            Content = "All running features will be stopped.",
+            Buttons = {
+                { Title = "Cancel" },
+                {
+                    Title = "Close",
+                    Variant = "Primary",
+                    Callback = function()
+                        window:Destroy()
+                    end,
+                },
+            },
+        })
+    end)
+
+    return window
+end
+
+function Window:SetOpenIcon(image, iconName)
+    local old = self.OpenButton:FindFirstChild("OpenIcon")
+
+    if old then
+        old:Destroy()
+    end
+
+    if type(image) == "number" and image > 0 then
+        image = "rbxthumb://type=Asset&id=" .. image .. "&w=150&h=150"
+    end
+
+    local center = {
+        Name = "OpenIcon",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+    }
+
+    if type(image) == "string" and image ~= "" then
+        center.BackgroundTransparency = 1
+        center.Size = UDim2.new(1, -8, 1, -8)
+        center.Image = image
+        center.Parent = self.OpenButton
+        New("ImageLabel", center)
+    elseif not Icon(self.OpenButton, iconName, 24, center) then
+        self.OpenButton.Text = "L"
+        self.OpenButton.TextColor3 = White
+        self.OpenButton.TextSize = 22
+        self.OpenButton.Font = Bold
+    end
+end
+
+function Window:EditOpenButton(config)
+    self.OpenDraggable = config.Draggable ~= false
+    self:SetOpenIcon(config.Image, config.Icon)
+end
+
+function Window:Tag(config)
+    Label(config.Title, 12, {
+        TextTransparency = 0.25,
+        TextWrapped = false,
+        AutomaticSize = Enum.AutomaticSize.XY,
+        Size = UDim2.fromOffset(0, 0),
+        LayoutOrder = 3,
+        Parent = self.TitleRow,
+    })
+end
+
+function Window:OnClose(callback, ...)
+    table.insert(self.CloseHooks, { callback, table.pack(...) })
+end
+
+function Window:Destroy()
+    if self.Destroyed then
+        return
+    end
+
+    self.Destroyed = true
+
+    for _, hook in ipairs(self.CloseHooks) do
+        pcall(hook[1], table.unpack(hook[2], 1, hook[2].n))
+    end
+
+    for _, connection in ipairs(self.Connections) do
+        connection:Disconnect()
+    end
+
+    if Gui then
+        Gui:Destroy()
+        Gui = nil
+    end
+end
+
+---------------------------------------------------------------- TAB
+
+function Window:Select(tab)
+    for _, other in ipairs(self.Tabs) do
+        local active = other == tab
+
+        other.Page.Visible = active
+        other.Underline.Visible = active
+        other.Text.TextColor3 = active and White or Muted
+
+        if other.Image then
+            other.Image.ImageColor3 = active and White or Muted
+        end
+    end
+end
+
+function Window:Tab(config)
+    local tab = setmetatable({ Window = self, Order = 0 }, Tab)
+
+    local button = New("TextButton", {
+        BackgroundTransparency = 1,
+        Text = "",
+        Size = UDim2.new(0, 0, 1, 0),
+        AutomaticSize = Enum.AutomaticSize.X,
+        LayoutOrder = #self.Tabs + 1,
+        Parent = self.TabBar,
+    })
+
+    local content = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 0, 1, 0),
+        AutomaticSize = Enum.AutomaticSize.X,
+        Parent = button,
+    }, {
+        Pad(16, 0),
+        List(Enum.FillDirection.Horizontal, 6, { VerticalAlignment = Enum.VerticalAlignment.Center }),
+    })
+
+    tab.Image = Icon(content, config.Icon, 14, { LayoutOrder = 1 })
+
+    tab.Text = Label(config.Title, 14, {
+        Font = Medium,
+        TextWrapped = false,
+        AutomaticSize = Enum.AutomaticSize.XY,
+        Size = UDim2.fromOffset(0, 0),
+        LayoutOrder = 2,
+        Parent = content,
+    })
+
+    tab.Underline = New("Frame", {
+        BackgroundColor3 = Blue,
+        Position = UDim2.new(0, 0, 1, -3),
+        Size = UDim2.new(1, 0, 0, 3),
+        Parent = button,
+    })
+
+    New("Frame", {
+        BackgroundColor3 = Line,
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.fromScale(1, 0.5),
+        Size = UDim2.fromOffset(1, 16),
+        Parent = button,
+    })
+
+    tab.Page = New("ScrollingFrame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Blue,
+        Visible = false,
+        Parent = self.Body,
+    }, { List(Enum.FillDirection.Vertical, 0) })
+
+    self:Draggable(button, self.StartTabDrag, self.MoveTabDrag, nil, true)
+
+    button.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch then
+            self.TabDragged = false
+        end
+    end)
+
+    button.Activated:Connect(function()
+        if not self.TabDragged then
+            self:Select(tab)
+        end
+    end)
+
+    table.insert(self.Tabs, tab)
+
+    if #self.Tabs == 1 then
+        self:Select(tab)
+    end
+
+    return tab
+end
+
+---------------------------------------------------------------- ELEMENTS
+
+function Tab:Add(object)
+    self.Order += 1
+    object.LayoutOrder = self.Order
+    object.Parent = self.Page
+
+    return object
+end
+
+function Tab:Row(config, controlWidth, clickable)
+    local row = self:Add(New(clickable and "TextButton" or "Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+    }))
+
+    if clickable then
+        row.Text = ""
+    end
+
+    local inner = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Parent = row,
+    }, { Pad(12, 8), List(Enum.FillDirection.Vertical, 6) })
+
+    local header = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        LayoutOrder = 1,
+        Parent = inner,
+    })
+
+    New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, -(controlWidth + 8), 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Parent = header,
+    }, {
+        List(Enum.FillDirection.Vertical, 1),
+        Label(config.Title, 15, { Font = Medium, LayoutOrder = 1 }),
+        Label(config.Desc, 12, { TextColor3 = Muted, Visible = config.Desc ~= nil, LayoutOrder = 2 }),
+    })
+
+    New("Frame", {
+        BackgroundColor3 = Line,
+        Position = UDim2.new(0, 12, 1, -1),
+        Size = UDim2.new(1, -24, 0, 1),
+        Parent = row,
+    })
+
+    return row, header, inner
+end
+
+function Tab:Section(config)
+    local holder = self:Add(New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 28),
+    }))
+
+    Label(config.Title, 14, {
+        Font = Bold,
+        TextColor3 = Blue:Lerp(White, 0.35),
+        AutomaticSize = Enum.AutomaticSize.None,
+        Position = UDim2.fromOffset(12, 6),
+        Size = UDim2.new(1, -24, 1, -6),
+        Parent = holder,
+    })
+end
+
+function Tab:Paragraph(config)
+    self:Row(config, 0)
+end
+
+function Tab:Button(config)
+    if config.Justify ~= "Center" then
+        local row, header = self:Row(config, 20, true)
+
+        Icon(header, "chevron-right", 18, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) })
+
+        row.Activated:Connect(function()
+            Run(config.Callback)
+        end)
+
+        return
+    end
+
+    local holder = self:Add(New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+    }, { Pad(12, 7) }))
+
+    local button = New("TextButton", {
+        Text = "",
+        BackgroundColor3 = Blue,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Parent = holder,
+    }, {
+        Pad(10, 7),
+        List(Enum.FillDirection.Vertical, 1),
+        Label(config.Title, 15, { Font = Bold, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 1 }),
+        Label(config.Desc, 12, {
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextTransparency = 0.2,
+            Visible = config.Desc ~= nil,
+            LayoutOrder = 2,
+        }),
+    })
+
+    button.Activated:Connect(function()
+        Run(config.Callback)
+    end)
+end
+
+function Tab:Toggle(config)
+    local element = { Value = config.Value == true }
+    local row, header = self:Row(config, 36, true)
+
+    local track = New("Frame", {
+        BackgroundColor3 = element.Value and Blue or Field,
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromScale(1, 0),
+        Size = UDim2.fromOffset(36, 18),
+        Parent = header,
+    })
+
+    local knob = New("Frame", {
+        BackgroundColor3 = White,
+        Position = UDim2.fromOffset(element.Value and 20 or 2, 2),
+        Size = UDim2.fromOffset(14, 14),
+        Parent = track,
+    })
+
+    function element:Set(value)
+        value = value == true
+
+        if value ~= self.Value then
+            self.Value = value
+
+            local info = TweenInfo.new(0.12)
+            TweenService:Create(track, info, { BackgroundColor3 = value and Blue or Field }):Play()
+            TweenService:Create(knob, info, { Position = UDim2.fromOffset(value and 20 or 2, 2) }):Play()
+
+            Run(config.Callback, value)
+        end
+    end
+
+    row.Activated:Connect(function()
+        element:Set(not element.Value)
+    end)
+
+    return element
+end
+
+function Tab:Slider(config)
+    local range = config.Value
+    local step = config.Step or 1
+    local element = { Value = range.Default or range.Min }
+    local _, header, inner = self:Row(config, 50)
+
+    local number = Label("", 14, {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromScale(1, 0),
+        Size = UDim2.fromOffset(50, 0),
+        TextXAlignment = Enum.TextXAlignment.Right,
+        Parent = header,
+    })
+
+    local area = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 18),
+        Active = true,
+        LayoutOrder = 2,
+        Parent = inner,
+    })
+
+    local track = New("Frame", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.fromScale(0, 0.5),
+        Size = UDim2.new(1, 0, 0, 4),
+        BackgroundColor3 = Field,
+        Parent = area,
+    })
+
+    local fill = New("Frame", { BackgroundColor3 = Blue, Parent = track })
+
+    local function Render()
+        local span = range.Max - range.Min
+        fill.Size = UDim2.fromScale(span > 0 and (element.Value - range.Min) / span or 0, 1)
+        number.Text = tostring(element.Value)
+    end
+
+    function element:Set(value)
+        value = math.floor((value - range.Min) / step + 0.5) * step + range.Min
+        value = math.clamp(math.floor(value * 1000 + 0.5) / 1000, range.Min, range.Max)
+
+        if value ~= self.Value then
+            self.Value = value
+            Render()
+            Run(config.Callback, value)
+        end
+    end
+
+    local function FromPosition(position)
+        local alpha = math.clamp((position.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+        element:Set(range.Min + (range.Max - range.Min) * alpha)
+    end
+
+    local page = self.Page
+
+    self.Window:Draggable(area, function(input)
+        page.ScrollingEnabled = false
+        FromPosition(input.Position)
+    end, function(_, position)
+        FromPosition(position)
+    end, function()
+        page.ScrollingEnabled = true
+    end)
+
+    Render()
+
+    return element
+end
+
+function Tab:Dropdown(config)
+    local element = { Value = config.Value }
+    local _, header, inner = self:Row(config, 130)
+
+    local selected = New("TextButton", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromScale(1, 0),
+        Size = UDim2.fromOffset(130, 26),
+        BackgroundColor3 = Field,
+        Font = Medium,
+        TextSize = 13,
+        TextColor3 = White,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = header,
+    })
+
+    local options = New("Frame", {
+        BackgroundColor3 = Strip,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Visible = false,
+        LayoutOrder = 2,
+        Parent = inner,
+    }, { List(Enum.FillDirection.Vertical, 0) })
+
+    local buttons = {}
+
+    local function Render()
+        selected.Text = tostring(element.Value or "Select") .. (options.Visible and "  ▲" or "  ▼")
+
+        for value, button in pairs(buttons) do
+            button.BackgroundTransparency = value == element.Value and 0 or 1
+        end
+    end
+
+    function element:Select(value)
+        if value ~= self.Value then
+            self.Value = value
+            Render()
+            Run(config.Callback, value)
+        end
+    end
+
+    element.Set = element.Select
+
+    for index, value in ipairs(config.Values or {}) do
+        local button = New("TextButton", {
+            BackgroundColor3 = Blue,
+            Size = UDim2.new(1, 0, 0, 26),
+            Font = Regular,
+            Text = tostring(value),
+            TextSize = 14,
+            TextColor3 = White,
+            LayoutOrder = index,
+            Parent = options,
+        })
+
+        buttons[value] = button
+
+        button.Activated:Connect(function()
+            options.Visible = false
+            element:Select(value)
+            Render()
+        end)
+    end
+
+    selected.Activated:Connect(function()
+        options.Visible = not options.Visible
+        Render()
+    end)
+
+    Render()
+
+    return element
+end
+
+function Tab:Input(config)
+    local element = { Value = tostring(config.Value or "") }
+    local _, header = self:Row(config, 130)
+
+    local box = New("TextBox", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromScale(1, 0),
+        Size = UDim2.fromOffset(130, 26),
+        BackgroundColor3 = Field,
+        Font = Regular,
+        TextSize = 13,
+        TextColor3 = White,
+        PlaceholderText = config.Placeholder or "",
+        PlaceholderColor3 = Muted,
+        ClearTextOnFocus = false,
+        ClipsDescendants = true,
+        Text = element.Value,
+        Parent = header,
+    })
+
+    function element:Set(value)
+        value = tostring(value or "")
+        box.Text = value
+
+        if value ~= self.Value then
+            self.Value = value
+            Run(config.Callback, value)
+        end
+    end
+
+    box.FocusLost:Connect(function()
+        element:Set(box.Text)
+    end)
+
+    return element
+end
+
+return LaunvorUI
