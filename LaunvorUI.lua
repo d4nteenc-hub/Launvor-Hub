@@ -4,19 +4,20 @@ local Players = game:GetService("Players")
 
 local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
-local Blue = Color3.fromHex("#2563eb")
-local Back = Color3.fromHex("#0d1526")
-local Strip = Color3.fromHex("#111c33")
-local Field = Color3.fromHex("#19284a")
-local Line = Color3.fromHex("#243660")
-local White = Color3.fromHex("#eef3ff")
-local Muted = Color3.fromHex("#8a9bc0")
+local Blue = Color3.fromHex("#3770f0")
+local Back = Color3.fromHex("#0e1422")
+local Strip = Color3.fromHex("#141c30")
+local Panel = Color3.fromHex("#161f34")
+local Field = Color3.fromHex("#212d4a")
+local Line = Color3.fromHex("#2a3757")
+local White = Color3.fromHex("#eef2fc")
+local Muted = Color3.fromHex("#8794b5")
 
 local Regular = Enum.Font.BuilderSans
 local Medium = Enum.Font.BuilderSansMedium
 local Bold = Enum.Font.BuilderSansBold
 
-local Width, Height = 440, 280
+local Width, Height = 460, 318
 
 local LaunvorUI = {}
 local Window = {}
@@ -47,6 +48,10 @@ local function New(className, props, children)
     end
 
     return object
+end
+
+local function Corner(radius)
+    return New("UICorner", { CornerRadius = UDim.new(0, radius) })
 end
 
 local function Stroke(color)
@@ -193,8 +198,9 @@ function LaunvorUI:Notify(config)
         AutomaticSize = Enum.AutomaticSize.Y,
         Parent = NotifyHolder,
     }, {
+        Corner(8),
         Stroke(Blue),
-        Pad(10, 8),
+        Pad(12, 9),
         List(Enum.FillDirection.Vertical, 1),
         Label(config.Title, 14, { Font = Bold, LayoutOrder = 1 }),
         Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
@@ -226,8 +232,9 @@ function LaunvorUI:Popup(config)
         BackgroundColor3 = Back,
         Parent = overlay,
     }, {
-        Stroke(Blue),
-        Pad(14, 12),
+        Corner(10),
+        Stroke(Line),
+        Pad(16, 14),
         List(Enum.FillDirection.Vertical, 8),
         Label(config.Title, 16, { Font = Bold, LayoutOrder = 1 }),
         Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
@@ -252,7 +259,7 @@ function LaunvorUI:Popup(config)
             Size = UDim2.fromOffset(88, 32),
             LayoutOrder = index,
             Parent = row,
-        })
+        }, { Corner(6) })
 
         button.Activated:Connect(function()
             overlay:Destroy()
@@ -360,7 +367,7 @@ function LaunvorUI:CreateWindow(config)
         BackgroundColor3 = Back,
         ClipsDescendants = true,
         Parent = gui,
-    }, { Stroke(Blue), scale })
+    }, { Corner(10), Stroke(Line), scale })
 
     window.Main = main
 
@@ -380,8 +387,8 @@ function LaunvorUI:CreateWindow(config)
     end
 
     local topBar = New("Frame", {
-        BackgroundColor3 = Blue,
-        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 50),
         Active = true,
         Parent = main,
     })
@@ -394,48 +401,47 @@ function LaunvorUI:CreateWindow(config)
         main.Position = Offset(mainOrigin, delta)
     end)
 
-    local titleRow = New("Frame", {
-        BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(12, 0),
-        Size = UDim2.new(1, -90, 1, 0),
+    local badge = New("Frame", {
+        BackgroundColor3 = Blue,
+        Position = UDim2.fromOffset(12, 9),
+        Size = UDim2.fromOffset(32, 32),
         Parent = topBar,
-    }, {
-        List(Enum.FillDirection.Horizontal, 8, { VerticalAlignment = Enum.VerticalAlignment.Center }),
+    }, { Corner(8) })
+
+    Icon(badge, config.Icon, 20, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
+
+    Label(window.Title, 18, {
+        Font = Bold,
+        TextWrapped = false,
+        AutomaticSize = Enum.AutomaticSize.None,
+        Position = UDim2.fromOffset(54, 8),
+        Size = UDim2.fromOffset(240, 20),
+        Parent = topBar,
     })
 
-    window.TitleRow = titleRow
-
-    local function TitleText(text, size, font, order)
-        return Label(text, size, {
-            Font = font,
-            TextWrapped = false,
-            AutomaticSize = Enum.AutomaticSize.XY,
-            Size = UDim2.fromOffset(0, 0),
-            LayoutOrder = order,
-            Parent = titleRow,
-        })
-    end
-
-    TitleText(window.Title, 17, Bold, 1)
-
-    if config.Author then
-        TitleText(config.Author, 13, Regular, 2).TextTransparency = 0.25
-    end
+    Label(config.Author or "", 13, {
+        TextColor3 = Muted,
+        TextWrapped = false,
+        AutomaticSize = Enum.AutomaticSize.None,
+        Position = UDim2.fromOffset(54, 28),
+        Size = UDim2.fromOffset(240, 15),
+        Parent = topBar,
+    })
 
     local function TopButton(offset, iconName, fallback)
         local button = New("TextButton", {
             AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, offset, 0, 0),
-            Size = UDim2.fromOffset(38, 36),
-            BackgroundTransparency = 1,
+            Position = UDim2.new(1, offset, 0, 10),
+            Size = UDim2.fromOffset(30, 30),
+            BackgroundColor3 = Field,
             Font = Bold,
             Text = "",
-            TextSize = 16,
+            TextSize = 15,
             TextColor3 = White,
             Parent = topBar,
-        })
+        }, { Corner(7) })
 
-        local icon = Icon(button, iconName, 17, {
+        local icon = Icon(button, iconName, 16, {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
         })
@@ -447,12 +453,51 @@ function LaunvorUI:CreateWindow(config)
         return button
     end
 
-    window.CloseButton = TopButton(0, "x", "X")
-    window.MinimizeButton = TopButton(-38, "minus", "-")
+    window.CloseButton = TopButton(-10, "x", "X")
+    window.MinimizeButton = TopButton(-46, "minus", "-")
+
+    local footer = New("Frame", {
+        BackgroundColor3 = Strip,
+        Position = UDim2.new(0, 0, 1, -28),
+        Size = UDim2.new(1, 0, 0, 28),
+        Parent = main,
+    }, { Corner(10) })
+
+    New("Frame", { BackgroundColor3 = Strip, Size = UDim2.new(1, 0, 0, 10), Parent = footer })
+    New("Frame", { BackgroundColor3 = Line, Size = UDim2.new(1, 0, 0, 1), Parent = footer })
+
+    local player = Players.LocalPlayer
+
+    New("ImageLabel", {
+        BackgroundColor3 = Field,
+        Position = UDim2.fromOffset(12, 5),
+        Size = UDim2.fromOffset(18, 18),
+        Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=48&h=48",
+        Parent = footer,
+    }, { Corner(9) })
+
+    Label(player.DisplayName, 13, {
+        TextWrapped = false,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        AutomaticSize = Enum.AutomaticSize.None,
+        Position = UDim2.fromOffset(36, 1),
+        Size = UDim2.new(0.6, -36, 1, 0),
+        Parent = footer,
+    })
+
+    window.VersionLabel = Label("", 12, {
+        TextColor3 = Muted,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        AutomaticSize = Enum.AutomaticSize.None,
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -12, 0, 1),
+        Size = UDim2.new(0.4, 0, 1, 0),
+        Parent = footer,
+    })
 
     local strip = New("Frame", {
         BackgroundColor3 = Strip,
-        Position = UDim2.fromOffset(0, 36),
+        Position = UDim2.fromOffset(0, 50),
         Size = UDim2.new(1, 0, 0, 32),
         Parent = main,
     })
@@ -502,8 +547,8 @@ function LaunvorUI:CreateWindow(config)
 
     window.Body = New("Frame", {
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(0, 68),
-        Size = UDim2.new(1, 0, 1, -68),
+        Position = UDim2.fromOffset(0, 82),
+        Size = UDim2.new(1, 0, 1, -110),
         Parent = main,
     })
 
@@ -515,7 +560,7 @@ function LaunvorUI:CreateWindow(config)
         Size = UDim2.fromOffset(46, 46),
         BackgroundColor3 = Blue,
         Parent = gui,
-    })
+    }, { Corner(12), Stroke(White) })
 
     window.OpenButton = openButton
 
@@ -603,14 +648,7 @@ function Window:EditOpenButton(config)
 end
 
 function Window:Tag(config)
-    Label(config.Title, 12, {
-        TextTransparency = 0.25,
-        TextWrapped = false,
-        AutomaticSize = Enum.AutomaticSize.XY,
-        Size = UDim2.fromOffset(0, 0),
-        LayoutOrder = 3,
-        Parent = self.TitleRow,
-    })
+    self.VersionLabel.Text = config.Title
 end
 
 function Window:OnClose(callback, ...)
@@ -712,7 +750,7 @@ function Window:Tab(config)
         ScrollBarImageColor3 = Blue,
         Visible = false,
         Parent = self.Body,
-    }, { List(Enum.FillDirection.Vertical, 0) })
+    }, { Pad(10, 10), List(Enum.FillDirection.Vertical, 10) })
 
     self:Draggable(button, self.StartTabDrag, self.MoveTabDrag, nil, true)
 
@@ -739,10 +777,41 @@ end
 
 ---------------------------------------------------------------- ELEMENTS
 
-function Tab:Add(object)
+function Tab:NewGroup()
     self.Order += 1
-    object.LayoutOrder = self.Order
-    object.Parent = self.Page
+    self.Count = 0
+
+    self.Group = New("Frame", {
+        BackgroundColor3 = Panel,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        LayoutOrder = self.Order,
+        Parent = self.Page,
+    }, { Corner(8), Stroke(Line), List(Enum.FillDirection.Vertical, 0) })
+end
+
+local function Divider(parent, order)
+    New("Frame", {
+        BackgroundColor3 = Line,
+        Size = UDim2.new(1, 0, 0, 1),
+        LayoutOrder = order,
+        Parent = parent,
+    })
+end
+
+function Tab:Add(object)
+    if not self.Group then
+        self:NewGroup()
+    end
+
+    self.Count += 1
+
+    if self.Count > 1 then
+        Divider(self.Group, self.Count * 2 - 1)
+    end
+
+    object.LayoutOrder = self.Count * 2
+    object.Parent = self.Group
 
     return object
 end
@@ -763,7 +832,7 @@ function Tab:Row(config, controlWidth, clickable)
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         Parent = row,
-    }, { Pad(12, 8), List(Enum.FillDirection.Vertical, 6) })
+    }, { Pad(12, 10), List(Enum.FillDirection.Vertical, 8) })
 
     local header = New("Frame", {
         BackgroundTransparency = 1,
@@ -775,37 +844,38 @@ function Tab:Row(config, controlWidth, clickable)
 
     New("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, -(controlWidth + 8), 0, 0),
+        Size = UDim2.new(1, -(controlWidth + 10), 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         Parent = header,
     }, {
-        List(Enum.FillDirection.Vertical, 1),
+        List(Enum.FillDirection.Vertical, 2),
         Label(config.Title, 15, { Font = Medium, LayoutOrder = 1 }),
         Label(config.Desc, 12, { TextColor3 = Muted, Visible = config.Desc ~= nil, LayoutOrder = 2 }),
-    })
-
-    New("Frame", {
-        BackgroundColor3 = Line,
-        Position = UDim2.new(0, 12, 1, -1),
-        Size = UDim2.new(1, -24, 0, 1),
-        Parent = row,
     })
 
     return row, header, inner
 end
 
 function Tab:Section(config)
+    self:NewGroup()
+
     local holder = self:Add(New("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 28),
+        Size = UDim2.new(1, 0, 0, 32),
     }))
+
+    New("Frame", {
+        BackgroundColor3 = Blue,
+        Position = UDim2.fromOffset(12, 10),
+        Size = UDim2.fromOffset(4, 13),
+        Parent = holder,
+    }, { Corner(2) })
 
     Label(config.Title, 14, {
         Font = Bold,
-        TextColor3 = Blue:Lerp(White, 0.35),
         AutomaticSize = Enum.AutomaticSize.None,
-        Position = UDim2.fromOffset(12, 6),
-        Size = UDim2.new(1, -24, 1, -6),
+        Position = UDim2.fromOffset(24, 0),
+        Size = UDim2.new(1, -36, 1, 0),
         Parent = holder,
     })
 end
@@ -831,24 +901,41 @@ function Tab:Button(config)
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-    }, { Pad(12, 7) }))
+    }, { Pad(12, 10), List(Enum.FillDirection.Vertical, 6) }))
+
+    local secondary = config.Variant == "Secondary"
 
     local button = New("TextButton", {
         Text = "",
-        BackgroundColor3 = Blue,
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = secondary and Field or Blue,
+        Size = UDim2.new(1, 0, 0, 34),
+        LayoutOrder = 1,
         Parent = holder,
     }, {
-        Pad(10, 7),
-        List(Enum.FillDirection.Vertical, 1),
-        Label(config.Title, 15, { Font = Bold, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 1 }),
-        Label(config.Desc, 12, {
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextTransparency = 0.2,
-            Visible = config.Desc ~= nil,
-            LayoutOrder = 2,
+        Corner(7),
+        List(Enum.FillDirection.Horizontal, 7, {
+            HorizontalAlignment = Enum.HorizontalAlignment.Center,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
         }),
+    })
+
+    Icon(button, config.Icon, 15, { LayoutOrder = 1 })
+
+    Label(config.Title, 15, {
+        Font = Bold,
+        TextWrapped = false,
+        AutomaticSize = Enum.AutomaticSize.XY,
+        Size = UDim2.fromOffset(0, 0),
+        LayoutOrder = 2,
+        Parent = button,
+    })
+
+    Label(config.Desc, 12, {
+        TextColor3 = Muted,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Visible = config.Desc ~= nil,
+        LayoutOrder = 2,
+        Parent = holder,
     })
 
     button.Activated:Connect(function()
@@ -858,22 +945,22 @@ end
 
 function Tab:Toggle(config)
     local element = { Value = config.Value == true }
-    local row, header = self:Row(config, 36, true)
+    local row, header = self:Row(config, 38, true)
 
     local track = New("Frame", {
         BackgroundColor3 = element.Value and Blue or Field,
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
-        Size = UDim2.fromOffset(36, 18),
+        Size = UDim2.fromOffset(38, 20),
         Parent = header,
-    })
+    }, { Corner(6) })
 
     local knob = New("Frame", {
         BackgroundColor3 = White,
         Position = UDim2.fromOffset(element.Value and 20 or 2, 2),
-        Size = UDim2.fromOffset(14, 14),
+        Size = UDim2.fromOffset(16, 16),
         Parent = track,
-    })
+    }, { Corner(4) })
 
     function element:Set(value)
         value = value == true
@@ -980,7 +1067,7 @@ function Tab:Dropdown(config)
         TextColor3 = White,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = header,
-    })
+    }, { Corner(6), Stroke(Line) })
 
     local options = New("Frame", {
         BackgroundColor3 = Strip,
@@ -1021,7 +1108,7 @@ function Tab:Dropdown(config)
             TextColor3 = White,
             LayoutOrder = index,
             Parent = options,
-        })
+        }, { Corner(5) })
 
         buttons[value] = button
 
@@ -1060,7 +1147,7 @@ function Tab:Input(config)
         ClipsDescendants = true,
         Text = element.Value,
         Parent = header,
-    })
+    }, { Corner(6), Stroke(Line) })
 
     function element:Set(value)
         value = tostring(value or "")
