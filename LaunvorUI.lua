@@ -5,14 +5,14 @@ local HttpService = game:GetService("HttpService")
 
 local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
-local Blue = Color3.fromHex("#3770f0")
-local Back = Color3.fromHex("#0e1422")
-local Strip = Color3.fromHex("#141c30")
-local Panel = Color3.fromHex("#161f34")
-local Field = Color3.fromHex("#212d4a")
-local Line = Color3.fromHex("#2a3757")
-local White = Color3.fromHex("#eef2fc")
-local Muted = Color3.fromHex("#8794b5")
+local Blue = Color3.fromHex("#3b82f6")
+local Back = Color3.fromHex("#17181c")
+local Strip = Color3.fromHex("#1d1f24")
+local Panel = Color3.fromHex("#212329")
+local Field = Color3.fromHex("#2d3038")
+local Line = Color3.fromHex("#31343d")
+local White = Color3.fromHex("#f1f2f5")
+local Muted = Color3.fromHex("#9a9fab")
 
 local Regular = Enum.Font.BuilderSans
 local Medium = Enum.Font.BuilderSansMedium
@@ -784,7 +784,7 @@ function Tab:Select()
 end
 
 function Window:Tab(config)
-    local tab = setmetatable({ Window = self, Order = 0, Title = config.Title }, Tab)
+    local tab = setmetatable({ Window = self, Order = 0, Title = config.Title, Dividers = {} }, Tab)
 
     local button = New("TextButton", {
         BackgroundTransparency = 1,
@@ -841,7 +841,7 @@ function Window:Tab(config)
         ScrollBarImageColor3 = Blue,
         Visible = false,
         Parent = self.Body,
-    }, { Pad(10, 10), List(Enum.FillDirection.Vertical, 10) })
+    }, { Pad(10, 10), List(Enum.FillDirection.Vertical, 6) })
 
     self:Draggable(button, self.StartTabDrag, self.MoveTabDrag, nil, true)
 
@@ -886,7 +886,7 @@ function Tab:NewGroup()
 end
 
 local function Divider(parent, order)
-    New("Frame", {
+    return New("Frame", {
         BackgroundColor3 = Line,
         Size = UDim2.new(1, 0, 0, 1),
         LayoutOrder = order,
@@ -902,7 +902,7 @@ function Tab:Add(object)
     self.Count += 1
 
     if self.Count > 1 then
-        Divider(self.Group, self.Count * 2 - 1)
+        self.Dividers[object] = Divider(self.Group, self.Count * 2 - 1)
     end
 
     object.LayoutOrder = self.Count * 2
@@ -937,9 +937,28 @@ function Tab:Row(config, controlWidth, clickable)
         Parent = inner,
     })
 
+    local left = 0
+
+    if config.Icon then
+        local tile = New("Frame", {
+            BackgroundColor3 = Field,
+            Size = UDim2.fromOffset(30, 30),
+            Parent = header,
+        }, { Corner(8) })
+
+        Icon(tile, config.Icon, 16, {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            ImageColor3 = Blue,
+        })
+
+        left = 40
+    end
+
     New("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, -(controlWidth + 10), 0, 0),
+        Position = UDim2.fromOffset(left, 0),
+        Size = UDim2.new(1, -(controlWidth + 10 + left), 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         Parent = header,
     }, {
@@ -952,27 +971,29 @@ function Tab:Row(config, controlWidth, clickable)
 end
 
 function Tab:Section(config)
-    self:NewGroup()
-
-    local holder = self:Add(New("Frame", {
-        BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 32),
-    }))
-
-    New("Frame", {
-        BackgroundColor3 = Blue,
-        Position = UDim2.fromOffset(12, 10),
-        Size = UDim2.fromOffset(4, 13),
-        Parent = holder,
-    }, { Corner(2) })
+    self.Order += 1
 
     Label(config.Title, 14, {
         Font = Bold,
+        TextColor3 = Muted,
         AutomaticSize = Enum.AutomaticSize.None,
-        Position = UDim2.fromOffset(24, 0),
-        Size = UDim2.new(1, -36, 1, 0),
-        Parent = holder,
+        Size = UDim2.new(1, 0, 0, 16),
+        TextYAlignment = Enum.TextYAlignment.Bottom,
+        LayoutOrder = self.Order,
+        Parent = self.Page,
     })
+
+    self.Group = nil
+end
+
+local function AddVisibility(tab, element, row)
+    function element:SetVisible(state)
+        row.Visible = state
+
+        if tab.Dividers[row] then
+            tab.Dividers[row].Visible = state
+        end
+    end
 end
 
 function Tab:Paragraph(config)
@@ -981,9 +1002,9 @@ end
 
 function Tab:Button(config)
     if config.Justify ~= "Center" then
-        local row, header = self:Row(config, 20, true)
+        local row, header = self:Row({ Title = config.Title, Desc = config.Desc }, 20, true)
 
-        Icon(header, "chevron-right", 18, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) })
+        Icon(header, config.Icon or "chevron-right", 18, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) })
 
         row.Activated:Connect(function()
             Run(config.Callback)
@@ -1040,22 +1061,23 @@ end
 
 function Tab:Toggle(config)
     local element = { Value = config.Value == true }
-    local row, header = self:Row(config, 38, true)
+    local row, header = self:Row(config, 40, true)
+    AddVisibility(self, element, row)
 
     local track = New("Frame", {
         BackgroundColor3 = element.Value and Blue or Field,
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
-        Size = UDim2.fromOffset(38, 20),
+        Size = UDim2.fromOffset(40, 22),
         Parent = header,
-    }, { Corner(6) })
+    }, { Corner(11) })
 
     local knob = New("Frame", {
         BackgroundColor3 = White,
         Position = UDim2.fromOffset(element.Value and 20 or 2, 2),
-        Size = UDim2.fromOffset(16, 16),
+        Size = UDim2.fromOffset(18, 18),
         Parent = track,
-    }, { Corner(4) })
+    }, { Corner(9) })
 
     function element:Set(value)
         value = value == true
@@ -1162,19 +1184,27 @@ end
 
 function Tab:Dropdown(config)
     local element = { Value = config.Value }
-    local _, header, inner = self:Row(config, 130)
+    local row, header, inner = self:Row(config, 124)
+    AddVisibility(self, element, row)
 
     local selected = New("TextButton", {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
-        Size = UDim2.fromOffset(130, 26),
+        Size = UDim2.fromOffset(124, 30),
         BackgroundColor3 = Field,
         Font = Medium,
         TextSize = 13,
         TextColor3 = White,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = header,
-    }, { Corner(6), Stroke(Line) })
+    }, { Corner(8) })
+
+    local chevron = Icon(header, "chevron-down", 14, {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -8, 0, 8),
+        ImageColor3 = Muted,
+        ZIndex = 2,
+    })
 
     local options = New("Frame", {
         BackgroundColor3 = Strip,
@@ -1188,7 +1218,11 @@ function Tab:Dropdown(config)
     local buttons = {}
 
     local function Render()
-        selected.Text = tostring(element.Value or "Select") .. (options.Visible and "  ▲" or "  ▼")
+        selected.Text = tostring(element.Value or "Select")
+
+        if chevron then
+            chevron.Rotation = options.Visible and 180 or 0
+        end
 
         for value, button in pairs(buttons) do
             button.BackgroundTransparency = value == element.Value and 0 or 1
