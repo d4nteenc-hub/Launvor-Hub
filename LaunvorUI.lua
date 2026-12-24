@@ -7,13 +7,13 @@ local ContentProvider = game:GetService("ContentProvider")
 local LucideUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"
 
 local Blue = Color3.fromHex("#3b82f6")
-local Back = Color3.fromHex("#17181c")
-local Strip = Color3.fromHex("#1d1f24")
-local Panel = Color3.fromHex("#212329")
-local Field = Color3.fromHex("#2d3038")
-local Line = Color3.fromHex("#31343d")
-local White = Color3.fromHex("#f1f2f5")
-local Muted = Color3.fromHex("#9a9fab")
+local Back = Color3.fromHex("#0f1013")
+local Strip = Color3.fromHex("#181a1f")
+local Panel = Color3.fromHex("#181a1f")
+local Field = Color3.fromHex("#262a33")
+local Line = Color3.fromHex("#262931")
+local White = Color3.fromHex("#f4f5f7")
+local Muted = Color3.fromHex("#8d93a1")
 
 local Regular = Enum.Font.BuilderSans
 local Medium = Enum.Font.BuilderSansMedium
@@ -221,9 +221,9 @@ function LaunvorUI:Notify(config)
         AutomaticSize = Enum.AutomaticSize.Y,
         Parent = NotifyHolder,
     }, {
-        Corner(8),
-        Stroke(Blue),
-        Pad(12, 9),
+        Corner(14),
+        Stroke(Field),
+        Pad(14, 11),
         List(Enum.FillDirection.Vertical, 1),
         Label(config.Title, 14, { Font = Bold, LayoutOrder = 1 }),
         Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
@@ -257,9 +257,9 @@ function LaunvorUI:Popup(config)
         BackgroundColor3 = Back,
         Parent = overlay,
     }, {
-        Corner(10),
-        Stroke(Line),
-        Pad(16, 14),
+        Corner(16),
+        Stroke(Field),
+        Pad(18, 16),
         List(Enum.FillDirection.Vertical, 8),
         Label(config.Title, 16, { Font = Bold, LayoutOrder = 1 }),
         Label(config.Content, 13, { TextColor3 = Muted, LayoutOrder = 2 }),
@@ -288,7 +288,7 @@ function LaunvorUI:Popup(config)
             Size = UDim2.fromOffset(88, 32),
             LayoutOrder = index,
             Parent = row,
-        }, { Corner(6) })
+        }, { Corner(10) })
 
         button.Activated:Connect(function()
             overlay:Destroy()
@@ -307,55 +307,65 @@ function LaunvorUI:Loading(config)
     local card = New("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(300, 148),
+        Size = UDim2.fromOffset(320, 160),
         BackgroundColor3 = Back,
         ZIndex = 30,
         Parent = GetGui(),
-    }, { Corner(12), Stroke(Line) })
+    }, { Corner(18), Stroke(Field) })
 
     local url = ImageUrl(config.Logo, 420)
 
     if url then
         New("ImageLabel", {
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(20, 14),
-            Size = UDim2.new(1, -40, 0, 76),
+            Position = UDim2.fromOffset(20, 18),
+            Size = UDim2.new(1, -40, 0, 78),
             Image = url,
             ScaleType = Enum.ScaleType.Crop,
             Parent = card,
         })
     else
-        Label(config.Title, 24, {
+        Label(config.Title, 26, {
             Font = Bold,
             TextXAlignment = Enum.TextXAlignment.Center,
             AutomaticSize = Enum.AutomaticSize.None,
-            Position = UDim2.fromOffset(0, 34),
-            Size = UDim2.new(1, 0, 0, 30),
+            Position = UDim2.fromOffset(0, 40),
+            Size = UDim2.new(1, 0, 0, 32),
             Parent = card,
         })
     end
 
     local status = Label("Starting", 13, {
         TextColor3 = Muted,
-        TextXAlignment = Enum.TextXAlignment.Center,
         AutomaticSize = Enum.AutomaticSize.None,
-        Position = UDim2.fromOffset(0, 96),
-        Size = UDim2.new(1, 0, 0, 16),
+        Position = UDim2.fromOffset(22, 112),
+        Size = UDim2.new(1, -90, 0, 16),
+        Parent = card,
+    })
+
+    local percent = Label("0%", 14, {
+        Font = Bold,
+        TextColor3 = Blue,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        AutomaticSize = Enum.AutomaticSize.None,
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -22, 0, 112),
+        Size = UDim2.fromOffset(50, 16),
         Parent = card,
     })
 
     local track = New("Frame", {
         BackgroundColor3 = Field,
-        Position = UDim2.fromOffset(24, 122),
-        Size = UDim2.new(1, -48, 0, 4),
+        Position = UDim2.fromOffset(22, 136),
+        Size = UDim2.new(1, -44, 0, 6),
         Parent = card,
-    }, { Corner(2) })
+    }, { Corner(3) })
 
     local fill = New("Frame", {
         BackgroundColor3 = Blue,
         Size = UDim2.fromScale(0, 1),
         Parent = track,
-    }, { Corner(2) })
+    }, { Corner(3) })
 
     local scale = New("UIScale", { Scale = 0.85, Parent = card })
     Tween(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -366,6 +376,7 @@ function LaunvorUI:Loading(config)
 
     function loading:Set(progress, text)
         status.Text = text or status.Text
+        percent.Text = math.floor(progress * 100 + 0.5) .. "%"
         Tween(fill, 0.2, { Size = UDim2.fromScale(progress, 1) })
     end
 
@@ -655,7 +666,7 @@ function LaunvorUI:CreateWindow(config)
         ClipsDescendants = true,
         Visible = LaunvorUI.ActiveLoading == nil,
         Parent = gui,
-    }, { Corner(10), Stroke(Line), scale })
+    }, { Corner(18), Stroke(Field), scale })
 
     window.Main = main
     window.Scale = scale
@@ -698,10 +709,10 @@ function LaunvorUI:CreateWindow(config)
 
     local badge = New("Frame", {
         BackgroundColor3 = Blue,
-        Position = UDim2.fromOffset(12, 9),
-        Size = UDim2.fromOffset(32, 32),
+        Position = UDim2.fromOffset(14, 9),
+        Size = UDim2.fromOffset(34, 34),
         Parent = topBar,
-    }, { Corner(8) })
+    }, { Corner(11) })
 
     local badgeUrl = ImageUrl(config.Image, 150)
 
@@ -712,7 +723,7 @@ function LaunvorUI:CreateWindow(config)
             Size = UDim2.fromScale(1, 1),
             Image = badgeUrl,
             Parent = badge,
-        }, { Corner(8) })
+        }, { Corner(11) })
     else
         Icon(badge, config.Icon, 20, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
     end
@@ -721,7 +732,7 @@ function LaunvorUI:CreateWindow(config)
         Font = Bold,
         TextWrapped = false,
         AutomaticSize = Enum.AutomaticSize.None,
-        Position = UDim2.fromOffset(54, 8),
+        Position = UDim2.fromOffset(58, 9),
         Size = UDim2.fromOffset(240, 20),
         Parent = topBar,
     })
@@ -730,7 +741,7 @@ function LaunvorUI:CreateWindow(config)
         TextColor3 = Muted,
         TextWrapped = false,
         AutomaticSize = Enum.AutomaticSize.None,
-        Position = UDim2.fromOffset(54, 28),
+        Position = UDim2.fromOffset(58, 29),
         Size = UDim2.fromOffset(240, 15),
         Parent = topBar,
     })
@@ -740,7 +751,7 @@ function LaunvorUI:CreateWindow(config)
             AnchorPoint = Vector2.new(1, 0),
             Position = UDim2.new(1, offset, 0, 10),
             Size = UDim2.fromOffset(30, 30),
-            BackgroundColor3 = Field,
+            BackgroundTransparency = 1,
             Font = Bold,
             Text = "",
             TextSize = 15,
@@ -748,7 +759,8 @@ function LaunvorUI:CreateWindow(config)
             Parent = topBar,
         }, { Corner(7) })
 
-        local icon = Icon(button, iconName, 16, {
+        local icon = Icon(button, iconName, 17, {
+            ImageColor3 = Muted,
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
         })
@@ -764,20 +776,17 @@ function LaunvorUI:CreateWindow(config)
     window.MinimizeButton = TopButton(-46, "minus", "-")
 
     local footer = New("Frame", {
-        BackgroundColor3 = Strip,
+        BackgroundTransparency = 1,
         Position = UDim2.new(0, 0, 1, -28),
         Size = UDim2.new(1, 0, 0, 28),
         Parent = main,
-    }, { Corner(10) })
-
-    New("Frame", { BackgroundColor3 = Strip, Size = UDim2.new(1, 0, 0, 10), Parent = footer })
-    New("Frame", { BackgroundColor3 = Line, Size = UDim2.new(1, 0, 0, 1), Parent = footer })
+    })
 
     local player = Players.LocalPlayer
 
     New("ImageLabel", {
         BackgroundColor3 = Field,
-        Position = UDim2.fromOffset(12, 5),
+        Position = UDim2.fromOffset(16, 5),
         Size = UDim2.fromOffset(18, 18),
         Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=48&h=48",
         Parent = footer,
@@ -787,8 +796,8 @@ function LaunvorUI:CreateWindow(config)
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
         AutomaticSize = Enum.AutomaticSize.None,
-        Position = UDim2.fromOffset(36, 1),
-        Size = UDim2.new(0.6, -36, 1, 0),
+        Position = UDim2.fromOffset(40, 1),
+        Size = UDim2.new(0.6, -40, 1, 0),
         Parent = footer,
     })
 
@@ -797,24 +806,17 @@ function LaunvorUI:CreateWindow(config)
         TextXAlignment = Enum.TextXAlignment.Right,
         AutomaticSize = Enum.AutomaticSize.None,
         AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -12, 0, 1),
+        Position = UDim2.new(1, -16, 0, 1),
         Size = UDim2.new(0.4, 0, 1, 0),
         Parent = footer,
     })
 
     local strip = New("Frame", {
         BackgroundColor3 = Strip,
-        Position = UDim2.fromOffset(0, 50),
-        Size = UDim2.new(1, 0, 0, 32),
+        Position = UDim2.fromOffset(12, 54),
+        Size = UDim2.new(1, -24, 0, 36),
         Parent = main,
-    })
-
-    New("Frame", {
-        BackgroundColor3 = Line,
-        Position = UDim2.new(0, 0, 1, -1),
-        Size = UDim2.new(1, 0, 0, 1),
-        Parent = strip,
-    })
+    }, { Corner(12) })
 
     local tabBar = New("ScrollingFrame", {
         BackgroundTransparency = 1,
@@ -854,8 +856,8 @@ function LaunvorUI:CreateWindow(config)
 
     window.Body = New("Frame", {
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(0, 82),
-        Size = UDim2.new(1, 0, 1, -110),
+        Position = UDim2.fromOffset(0, 94),
+        Size = UDim2.new(1, 0, 1, -122),
         Parent = main,
     })
 
@@ -992,7 +994,7 @@ function Window:Select(tab)
         local active = other == tab
 
         other.Page.Visible = active
-        other.Underline.Visible = active
+        other.Highlight.Visible = active
         other.Text.TextColor3 = active and White or Muted
 
         if other.Image then
@@ -1021,9 +1023,10 @@ function Window:Tab(config)
         BackgroundTransparency = 1,
         Size = UDim2.new(0, 0, 1, 0),
         AutomaticSize = Enum.AutomaticSize.X,
+        ZIndex = 2,
         Parent = button,
     }, {
-        Pad(16, 0),
+        Pad(18, 0),
         List(Enum.FillDirection.Horizontal, 6, { VerticalAlignment = Enum.VerticalAlignment.Center }),
     })
 
@@ -1038,18 +1041,18 @@ function Window:Tab(config)
         Parent = content,
     })
 
-    tab.Underline = New("Frame", {
+    tab.Highlight = New("Frame", {
         BackgroundColor3 = Blue,
-        Position = UDim2.new(0, 0, 1, -3),
-        Size = UDim2.new(1, 0, 0, 3),
+        Position = UDim2.fromOffset(4, 4),
+        Size = UDim2.new(1, -8, 1, -8),
         Parent = button,
-    })
+    }, { Corner(9) })
 
     New("Frame", {
-        BackgroundColor3 = Line,
+        BackgroundColor3 = Field,
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.fromScale(1, 0.5),
-        Size = UDim2.fromOffset(1, 16),
+        Size = UDim2.fromOffset(1, 14),
         Parent = button,
     })
 
@@ -1063,7 +1066,7 @@ function Window:Tab(config)
         ScrollBarImageColor3 = Blue,
         Visible = false,
         Parent = self.Body,
-    }, { Pad(10, 10), List(Enum.FillDirection.Vertical, 6) })
+    }, { Pad(12, 4), List(Enum.FillDirection.Vertical, 8) })
 
     self:Draggable(button, self.StartTabDrag, self.MoveTabDrag, nil, true)
 
@@ -1104,13 +1107,13 @@ function Tab:NewGroup()
         AutomaticSize = Enum.AutomaticSize.Y,
         LayoutOrder = self.Order,
         Parent = self.Page,
-    }, { Corner(8), Stroke(Line), List(Enum.FillDirection.Vertical, 0) })
+    }, { Corner(14), List(Enum.FillDirection.Vertical, 0, { HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
 end
 
 local function Divider(parent, order)
     return New("Frame", {
         BackgroundColor3 = Line,
-        Size = UDim2.new(1, 0, 0, 1),
+        Size = UDim2.new(1, -24, 0, 1),
         LayoutOrder = order,
         Parent = parent,
     })
@@ -1163,18 +1166,19 @@ function Tab:Row(config, controlWidth, clickable)
 
     if config.Icon then
         local tile = New("Frame", {
-            BackgroundColor3 = Field,
-            Size = UDim2.fromOffset(30, 30),
+            BackgroundColor3 = Blue,
+            BackgroundTransparency = 0.86,
+            Size = UDim2.fromOffset(32, 32),
             Parent = header,
-        }, { Corner(8) })
+        }, { Corner(10) })
 
         Icon(tile, config.Icon, 16, {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            ImageColor3 = Blue,
+            ImageColor3 = Blue:Lerp(White, 0.25),
         })
 
-        left = 40
+        left = 43
     end
 
     New("Frame", {
@@ -1246,11 +1250,11 @@ function Tab:Button(config)
     local button = New("TextButton", {
         Text = "",
         BackgroundColor3 = secondary and Field or Blue,
-        Size = UDim2.new(1, 0, 0, 34),
+        Size = UDim2.new(1, 0, 0, 38),
         LayoutOrder = 1,
         Parent = holder,
     }, {
-        Corner(7),
+        Corner(11),
         List(Enum.FillDirection.Horizontal, 7, {
             HorizontalAlignment = Enum.HorizontalAlignment.Center,
             VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -1419,7 +1423,7 @@ function Tab:Dropdown(config)
         TextColor3 = White,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = header,
-    }, { Corner(8) })
+    }, { Corner(10) })
 
     local chevron = Icon(header, "chevron-down", 14, {
         AnchorPoint = Vector2.new(1, 0),
@@ -1478,7 +1482,7 @@ function Tab:Dropdown(config)
                 TextColor3 = White,
                 LayoutOrder = index,
                 Parent = options,
-            }, { Corner(5) })
+            }, { Corner(9) })
 
             buttons[value] = button
 
@@ -1521,7 +1525,7 @@ function Tab:Input(config)
         ClipsDescendants = true,
         Text = element.Value,
         Parent = header,
-    }, { Corner(6), Stroke(Line) })
+    }, { Corner(10) })
 
     function element:Set(value)
         value = tostring(value or "")
