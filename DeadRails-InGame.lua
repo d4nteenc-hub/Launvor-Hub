@@ -1,7 +1,10 @@
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local IconId = 111942939784300
+local BannerId = 0
 local LogoId = 127077069559435
 local DiscordUrl = "https://discord.gg/fyEfwUa25w"
 local SupportedPlaceIds = { 70876832253163 }
@@ -24,6 +27,23 @@ local Syncing = false
 local Muted = false
 
 local AutoExecuteToggle
+local GameParagraph
+local ServerParagraph
+local PlayerParagraph
+local KillAuraToggle
+local KillAuraModeDropdown
+local KillAuraRangeSlider
+local KillAuraDelaySlider
+local ChargedHitToggle
+local KillAuraEnabled = false
+local KillAuraRunning = false
+local KillAuraHumanoids = setmetatable({}, { __mode = "k" })
+local KillAuraConnection
+local ChargeTime = 1.6
+
+local InstantPromptToggle
+local InstantPromptConnection
+local InstantPromptHolds = setmetatable({}, { __mode = "k" })
 local UiSizeDropdown
 local ThemeDropdown
 local AutoExecuteConnection
@@ -378,6 +398,194 @@ local function MarkClosed()
     Closed = true
 end
 
+---------------- Kill Aura
+
+local function GetMeleeRemote(name)
+    local folder = ReplicatedStorage:FindFirstChild("Shared")
+    folder = folder and folder:FindFirstChild("Universe")
+    folder = folder and folder:FindFirstChild("Network")
+    folder = folder and folder:FindFirstChild("RemoteEvent")
+
+    return folder and folder:FindFirstChild(name)
+end
+
+local function GetMeleeTool()
+    local character = Players.LocalPlayer.Character
+    local tool = character and character:FindFirstChildOfClass("Tool")
+
+    if tool and tool:GetAttribute("melee_id") then
+        return tool
+    end
+end
+
+local function TrackEnemy(obj)
+    if obj:IsA("Humanoid") then
+        KillAuraHumanoids[obj] = true
+    end
+end
+
+local function GetKillAuraTargets()
+    local character = Players.LocalPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local targets = {}
+
+    if not root then
+        return targets
+    end
+
+    for humanoid in pairs(KillAuraHumanoids) do
+        local model = humanoid.Parent
+
+        if model and humanoid.Health > 0 and not Players:GetPlayerFromCharacter(model) then
+            local id = model:GetAttribute("ServerEntityId")
+            local part = model:FindFirstChild("HumanoidRootPart")
+
+            if id and part then
+                local distance = (part.Position - root.Position).Magnitude
+
+                if distance <= Settings.KillAuraRange then
+                    table.insert(targets, { Id = id, Distance = distance })
+                end
+            end
+        end
+    end
+
+    table.sort(targets, function(a, b)
+        return a.Distance < b.Distance
+    end)
+
+    return targets
+end
+
+local function AttackTarget(tool, id)
+    local swing = GetMeleeRemote("SwingMelee")
+    local charge = GetMeleeRemote("ChargeMelee")
+    local now = workspace:GetServerTimeNow()
+
+    if Settings.ChargedHit and charge then
+        charge:FireServer(tool, now - ChargeTime)
+    end
+
+    if swing then
+        swing:FireServer(tool, now, id)
+    end
+end
+
+local function RunKillAuraStep()
+    local tool = GetMeleeTool()
+    local targets = tool and GetKillAuraTargets() or {}
+
+    for _, target in ipairs(targets) do
+        AttackTarget(tool, target.Id)
+
+        if Settings.KillAuraMode == "One" then
+            break
+        end
+    end
+
+    return #targets > 0
+end
+
+local function ApplyKillAura(state)
+    KillAuraEnabled = state
+
+    if not state then
+        if KillAuraConnection then
+            KillAuraConnection:Disconnect()
+            KillAuraConnection = nil
+        end
+
+        return
+    end
+
+    if not KillAuraConnection then
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            TrackEnemy(obj)
+        end
+
+        KillAuraConnection = workspace.DescendantAdded:Connect(TrackEnemy)
+    end
+
+    if KillAuraRunning then
+        return
+    end
+
+    KillAuraRunning = true
+
+    task.spawn(function()
+        while KillAuraEnabled do
+            local ok, attacked = pcall(RunKillAuraStep)
+            task.wait(ok and attacked and Settings.KillAuraDelay or 0.1)
+        end
+
+        KillAuraRunning = false
+    end)
+end
+
+local function SetKillAura(state)
+    UpdateSetting("KillAura", state)
+    ApplyKillAura(state)
+end
+
+local function SetKillAuraMode(value)
+    UpdateSetting("KillAuraMode", value)
+end
+
+local function SetKillAuraRange(value)
+    UpdateSetting("KillAuraRange", value)
+end
+
+local function SetKillAuraDelay(value)
+    UpdateSetting("KillAuraDelay", value)
+end
+
+local function SetChargedHit(state)
+    UpdateSetting("ChargedHit", state)
+end
+
+---------------- Instant Prompt
+
+local function MakePromptInstant(prompt)
+    if InstantPromptHolds[prompt] == nil then
+        InstantPromptHolds[prompt] = prompt.HoldDuration
+    end
+
+    prompt.HoldDuration = 0
+end
+
+local function ApplyInstantPrompt(state)
+    if state then
+        if InstantPromptConnection then
+            return
+        end
+
+        InstantPromptConnection = ProximityPromptService.PromptShown:Connect(MakePromptInstant)
+
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("ProximityPrompt") then
+                MakePromptInstant(obj)
+            end
+        end
+
+        return
+    end
+
+    if InstantPromptConnection then
+        InstantPromptConnection:Disconnect()
+        InstantPromptConnection = nil
+    end
+
+    for prompt, duration in pairs(InstantPromptHolds) do
+        prompt.HoldDuration = duration
+        InstantPromptHolds[prompt] = nil
+    end
+end
+
+local function SetInstantPrompt(state)
+    UpdateSetting("InstantPrompt", state)
+    ApplyInstantPrompt(state)
+end
+
 ---------------- Anti AFK
 
 local function PressAntiAfk()
@@ -587,6 +795,50 @@ local function SetTheme(value)
     ApplyTheme(value)
 end
 
+---------------- Home
+
+local function GetGameName()
+    local ok, info = pcall(function()
+        return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    end)
+
+    return ok and tostring(info.Name) or "Unknown"
+end
+
+local function UpdateServerParagraph()
+    local names = {}
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        table.insert(names, player.DisplayName)
+    end
+
+    ServerParagraph:SetDesc("Players: " .. #names .. "/" .. Players.MaxPlayers .. "\n" .. table.concat(names, ", ") .. "\nServer ID: " .. tostring(game.JobId):sub(1, 8))
+end
+
+local function UpdatePlayerParagraph()
+    local player = Players.LocalPlayer
+    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    local health = humanoid and (math.floor(humanoid.Health) .. "/" .. math.floor(humanoid.MaxHealth)) or "-"
+    local speed = humanoid and math.floor(humanoid.WalkSpeed) or "-"
+    local ping = math.floor(player:GetNetworkPing() * 1000)
+
+    PlayerParagraph:SetDesc(player.DisplayName .. " (@" .. player.Name .. ")\nAccount age: " .. player.AccountAge .. " days\nHealth: " .. health .. "  |  Speed: " .. speed .. "  |  Ping: " .. ping .. " ms")
+end
+
+local function StartHomeInfo()
+    task.spawn(function()
+        GameParagraph:SetDesc(GetGameName() .. "\nPlace ID: " .. game.PlaceId)
+    end)
+
+    task.spawn(function()
+        while not Closed do
+            pcall(UpdateServerParagraph)
+            pcall(UpdatePlayerParagraph)
+            task.wait(2)
+        end
+    end)
+end
+
 ---------------------------------------------------------------- LOADER
 
 LaunvorUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/d4nteenc-hub/Launvor-Hub/refs/heads/main/LaunvorUI.lua"))()
@@ -618,7 +870,7 @@ Window = LaunvorUI:CreateWindow({
 })
 
 Window:Tag({
-    Title = "v1.8",
+    Title = "v2.1",
 })
 
 Window:EditOpenButton({
@@ -631,6 +883,125 @@ Window:OnClose(MarkClosed)
 Window:OnClose(ApplyAutoExecute, false)
 Window:OnClose(ApplyAntiAfk, false)
 Window:OnClose(ApplyFpsBooster, false)
+Window:OnClose(ApplyInstantPrompt, false)
+Window:OnClose(ApplyKillAura, false)
+
+---------------------------------------------------------------- TAB HOME
+
+local HomeTab = Window:Tab({
+    Title = "Home",
+    Icon = "house",
+})
+
+HomeTab:Banner({
+    Title = "Launvor Hub",
+    Image = BannerId,
+})
+
+HomeTab:Section({
+    Title = "Community",
+})
+
+HomeTab:Button({
+    Title = "Copy Discord Link",
+    Icon = "message-circle",
+    Desc = "Join Launvor Community: ideas, bug reports and chat",
+    Justify = "Center",
+    Callback = CopyDiscord,
+})
+
+HomeTab:Section({
+    Title = "Information",
+})
+
+GameParagraph = HomeTab:Paragraph({
+    Title = "Game",
+    Icon = "gamepad-2",
+    Desc = "Loading",
+})
+
+ServerParagraph = HomeTab:Paragraph({
+    Title = "Server",
+    Icon = "users",
+    Desc = "Loading",
+})
+
+PlayerParagraph = HomeTab:Paragraph({
+    Title = "Player",
+    Icon = "user",
+    Desc = "Loading",
+})
+
+StartHomeInfo()
+
+---------------------------------------------------------------- TAB COMBAT
+
+local CombatTab = Window:Tab({
+    Title = "Combat",
+    Icon = "swords",
+})
+
+CombatTab:Section({
+    Title = "Kill Aura",
+})
+
+KillAuraToggle = CombatTab:Toggle({
+    Title = "Kill Aura",
+    Icon = "swords",
+    Desc = "Hold a melee weapon",
+    Value = RegisterSetting("Combat", "KillAura", false, ApplyKillAura),
+    Callback = SetKillAura,
+})
+
+Elements.KillAura = KillAuraToggle
+
+KillAuraModeDropdown = CombatTab:Dropdown({
+    Title = "Target",
+    Values = { "One", "All" },
+    Value = RegisterSetting("Combat", "KillAuraMode", "One"),
+    Callback = SetKillAuraMode,
+})
+
+Elements.KillAuraMode = KillAuraModeDropdown
+
+KillAuraRangeSlider = CombatTab:Slider({
+    Title = "Range",
+    Step = 1,
+    Value = { Min = 5, Max = 40, Default = RegisterSetting("Combat", "KillAuraRange", 15) },
+    Callback = SetKillAuraRange,
+})
+
+Elements.KillAuraRange = KillAuraRangeSlider
+
+KillAuraDelaySlider = CombatTab:Slider({
+    Title = "Hit Delay",
+    Step = 0.05,
+    Value = { Min = 0.1, Max = 2, Default = RegisterSetting("Combat", "KillAuraDelay", 0.3) },
+    Callback = SetKillAuraDelay,
+})
+
+Elements.KillAuraDelay = KillAuraDelaySlider
+
+ChargedHitToggle = CombatTab:Toggle({
+    Title = "Charged Hit (Experimental)",
+    Desc = "Sends every hit as a fully charged one",
+    Value = RegisterSetting("Combat", "ChargedHit", false),
+    Callback = SetChargedHit,
+})
+
+Elements.ChargedHit = ChargedHitToggle
+
+CombatTab:Section({
+    Title = "Default",
+})
+
+CombatTab:Button({
+    Title = "Reset to Default",
+    Icon = "rotate-ccw",
+    Variant = "Secondary",
+    Justify = "Center",
+    Callback = CreateResetCallback("Combat"),
+})
 
 ---------------------------------------------------------------- TAB SETTING
 
@@ -664,6 +1035,16 @@ AutoExecuteToggle = SettingTab:Toggle({
 
 RegisterSetting("Setting", "AutoExecute", false, ApplyAutoExecute)
 Elements.AutoExecute = AutoExecuteToggle
+
+InstantPromptToggle = SettingTab:Toggle({
+    Title = "Instant Interact",
+    Icon = "hand",
+    Desc = "Interaction buttons work without holding",
+    Value = RegisterSetting("Setting", "InstantPrompt", false, ApplyInstantPrompt),
+    Callback = SetInstantPrompt,
+})
+
+Elements.InstantPrompt = InstantPromptToggle
 
 SettingTab:Section({
     Title = "Performance",
@@ -704,18 +1085,6 @@ ThemeDropdown = SettingTab:Dropdown({
 })
 
 Elements.Theme = ThemeDropdown
-
-SettingTab:Section({
-    Title = "Community",
-})
-
-SettingTab:Button({
-    Title = "Copy Discord Link",
-    Icon = "message-circle",
-    Desc = "Join Launvor Community: ideas, bug reports and chat",
-    Justify = "Center",
-    Callback = CopyDiscord,
-})
 
 SettingTab:Section({
     Title = "Default",

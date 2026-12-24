@@ -3,6 +3,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local IconId = 111942939784300
+local BannerId = 0
 local LogoId = 127077069559435
 local DiscordUrl = "https://discord.gg/fyEfwUa25w"
 local SupportedPlaceIds = { 116495829188952 }
@@ -37,6 +38,9 @@ local Syncing = false
 local Muted = false
 
 local AutoExecuteToggle
+local GameParagraph
+local ServerParagraph
+local PlayerParagraph
 local UiSizeDropdown
 local ThemeDropdown
 local AutoExecuteConnection
@@ -921,6 +925,50 @@ local function SetTheme(value)
     ApplyTheme(value)
 end
 
+---------------- Home
+
+local function GetGameName()
+    local ok, info = pcall(function()
+        return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    end)
+
+    return ok and tostring(info.Name) or "Unknown"
+end
+
+local function UpdateServerParagraph()
+    local names = {}
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        table.insert(names, player.DisplayName)
+    end
+
+    ServerParagraph:SetDesc("Players: " .. #names .. "/" .. Players.MaxPlayers .. "\n" .. table.concat(names, ", ") .. "\nServer ID: " .. tostring(game.JobId):sub(1, 8))
+end
+
+local function UpdatePlayerParagraph()
+    local player = Players.LocalPlayer
+    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    local health = humanoid and (math.floor(humanoid.Health) .. "/" .. math.floor(humanoid.MaxHealth)) or "-"
+    local speed = humanoid and math.floor(humanoid.WalkSpeed) or "-"
+    local ping = math.floor(player:GetNetworkPing() * 1000)
+
+    PlayerParagraph:SetDesc(player.DisplayName .. " (@" .. player.Name .. ")\nAccount age: " .. player.AccountAge .. " days\nHealth: " .. health .. "  |  Speed: " .. speed .. "  |  Ping: " .. ping .. " ms")
+end
+
+local function StartHomeInfo()
+    task.spawn(function()
+        GameParagraph:SetDesc(GetGameName() .. "\nPlace ID: " .. game.PlaceId)
+    end)
+
+    task.spawn(function()
+        while not Closed do
+            pcall(UpdateServerParagraph)
+            pcall(UpdatePlayerParagraph)
+            task.wait(2)
+        end
+    end)
+end
+
 ---------------------------------------------------------------- LOADER
 
 LaunvorUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/d4nteenc-hub/Launvor-Hub/refs/heads/main/LaunvorUI.lua"))()
@@ -952,7 +1000,7 @@ Window = LaunvorUI:CreateWindow({
 })
 
 Window:Tag({
-    Title = "v1.8",
+    Title = "v2.1",
 })
 
 Window:EditOpenButton({
@@ -969,6 +1017,54 @@ Window:OnClose(ApplyAntiAfk, false)
 Window:OnClose(ApplyFpsBooster, false)
 
 ConnectPartyEvents()
+
+---------------------------------------------------------------- TAB HOME
+
+local HomeTab = Window:Tab({
+    Title = "Home",
+    Icon = "house",
+})
+
+HomeTab:Banner({
+    Title = "Launvor Hub",
+    Image = BannerId,
+})
+
+HomeTab:Section({
+    Title = "Community",
+})
+
+HomeTab:Button({
+    Title = "Copy Discord Link",
+    Icon = "message-circle",
+    Desc = "Join Launvor Community: ideas, bug reports and chat",
+    Justify = "Center",
+    Callback = CopyDiscord,
+})
+
+HomeTab:Section({
+    Title = "Information",
+})
+
+GameParagraph = HomeTab:Paragraph({
+    Title = "Game",
+    Icon = "gamepad-2",
+    Desc = "Loading",
+})
+
+ServerParagraph = HomeTab:Paragraph({
+    Title = "Server",
+    Icon = "users",
+    Desc = "Loading",
+})
+
+PlayerParagraph = HomeTab:Paragraph({
+    Title = "Player",
+    Icon = "user",
+    Desc = "Loading",
+})
+
+StartHomeInfo()
 
 ---------------------------------------------------------------- TAB PARTY
 
@@ -1149,18 +1245,6 @@ ThemeDropdown = SettingTab:Dropdown({
 Elements.Theme = ThemeDropdown
 
 SettingTab:Section({
-    Title = "Community",
-})
-
-SettingTab:Button({
-    Title = "Copy Discord Link",
-    Icon = "message-circle",
-    Desc = "Join Launvor Community: ideas, bug reports and chat",
-    Justify = "Center",
-    Callback = CopyDiscord,
-})
-
-SettingTab:Section({
     Title = "Default",
 })
 
@@ -1263,5 +1347,4 @@ ConfigTab:Button({
 
 FinishConfigSetup()
 
-PartyTab:Select()
 Loading:Finish()

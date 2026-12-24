@@ -1258,6 +1258,7 @@ function Tab:Row(config, controlWidth, clickable)
     end
 
     New("Frame", {
+        Name = "Text",
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(left, 0),
         Size = UDim2.new(1, -(controlWidth + 10 + left), 0, 0),
@@ -1266,10 +1267,13 @@ function Tab:Row(config, controlWidth, clickable)
     }, {
         List(Enum.FillDirection.Vertical, 2),
         Label(config.Title, 15, { Font = Medium, LayoutOrder = 1 }),
-        Label(config.Desc, 12, { TextColor3 = Muted, Visible = config.Desc ~= nil, LayoutOrder = 2 }),
+        Label(config.Desc, 12, { Name = "Description", TextColor3 = Muted, Visible = config.Desc ~= nil, LayoutOrder = 2 }),
     })
 
-    return row, header, inner
+    local column = header:FindFirstChild("Text")
+    local description = column and column:FindFirstChild("Description")
+
+    return row, header, inner, description
 end
 
 function Tab:Section(config)
@@ -1299,7 +1303,49 @@ local function AddVisibility(tab, element, row)
 end
 
 function Tab:Paragraph(config)
-    self:Row(config, 0)
+    local _, _, _, description = self:Row(config, 0)
+    local element = {}
+
+    function element:SetDesc(text)
+        if description then
+            description.Text = text
+            description.Visible = true
+        end
+    end
+
+    return element
+end
+
+function Tab:Banner(config)
+    local frame = New("Frame", {
+        BackgroundColor3 = Panel,
+        Size = UDim2.new(1, 0, 0, 240),
+        LayoutOrder = self.Order + 1,
+        Parent = self.Page,
+    }, { Corner(14) })
+
+    self.Order += 1
+    self.Group = nil
+
+    local url = ImageUrl(config.Image, 420)
+
+    if url then
+        New("ImageLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            Image = url,
+            ScaleType = Enum.ScaleType.Crop,
+            Parent = frame,
+        }, { Corner(14) })
+    else
+        Label(config.Title, 24, {
+            Font = Bold,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            AutomaticSize = Enum.AutomaticSize.None,
+            Size = UDim2.fromScale(1, 1),
+            Parent = frame,
+        })
+    end
 end
 
 function Tab:Button(config)
