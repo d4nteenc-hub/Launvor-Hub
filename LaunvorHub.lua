@@ -12,7 +12,7 @@ local VirtualUser = game:GetService("VirtualUser")
 local LocalPlayer = Players.LocalPlayer
 
 local Logo = "rbxthumb://type=Asset&id=128153740983795&w=420&h=420"
-local InviteLink = "https://discord.gg/MX99zKk86"
+local InviteLink = "https://discord.gg/sBB7SfvwFK"
 local ScriptUrl = "https://raw.githubusercontent.com/d4nteenc-hub/Launvor-Hub/refs/heads/main/LaunvorHub.lua"
 
 local queueTeleport = queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport)
