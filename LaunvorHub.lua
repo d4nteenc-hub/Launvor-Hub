@@ -5,6 +5,8 @@ local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Stats = game:GetService("Stats")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local GuiService = game:GetService("GuiService")
@@ -33,87 +35,15 @@ local fpsBoost = false
 local fpsOriginal = setmetatable({}, { __mode = "k" })
 local fpsWorld = {}
 
+local walkSpeedValue, jumpPowerValue, fovValue, brightnessValue = 24, 60, 90, 3
+local infiniteJump, noclip, instantInteract = false, false, false
+local overrideActive, overrideSaved = {}, {}
+local noclipParts, promptSaved = {}, {}
+
 local connections = {}
 local fpsConnection, blackScreenGui, autoScale
 
-local doorsGameData = ReplicatedStorage:FindFirstChild("GameData")
 local isDoorsLobby = game.PlaceId == 6516141723
-local isDoorsRun = not isDoorsLobby
-    and doorsGameData ~= nil
-    and doorsGameData:FindFirstChild("LatestRoom") ~= nil
-    and workspace:FindFirstChild("CurrentRooms") ~= nil
-
-local doorsNotifier, doorsAutoLoot, doorsInstant, doorsFullbright = true, false, false, false
-local doorsEsp = { Door = false, Item = false, Gold = false, Chest = false, Closet = false, Entity = false }
-local doorsMarks = {}
-local doorsPrompts = {}
-local doorsHold = setmetatable({}, { __mode = "k" })
-local doorsLooted = setmetatable({}, { __mode = "k" })
-local doorsFolder, doorsLighting
-
-local doorsEntities = {
-    RushMoving = { "Rush", "hide!" },
-    AmbushMoving = { "Ambush", "hide, then stay ready, it comes back!" },
-    Eyes = { "Eyes", "look away!" },
-    Lookman = { "Eyes", "look away!" },
-    BackdoorRush = { "Blitz", "hide!" },
-    BackdoorLookman = { "Lookman", "don't look at its eyes!" },
-    A60 = { "A-60", "hide!" },
-    A120 = { "A-120", "hide!" },
-    BashMoving = { "Bash", "hide!" },
-    Scribbles = { "Scribbles", "hide!" },
-    GlitchRush = { "Glitch Rush", "hide!" },
-    GlitchAmbush = { "Glitch Ambush", "hide!" },
-    FrozenAmbush = { "Frozen Ambush", "hide!" },
-    GloombatSwarm = { "Gloombats", "turn off your light!" },
-    SallyMoving = { "Sally", "find her toy and drop it!" },
-    Groundskeeper = { "Groundskeeper", "stay off the grass!" },
-    MonumentEntity = { "Monument", "keep looking at it!" },
-    JeffTheKiller = { "Jeff the Killer", "don't touch him!" },
-    SeekMoving = { "Seek" },
-    SeekMovingNewClone = { "Seek" },
-    FigureRig = { "Figure" },
-    FigureRagdoll = { "Figure" },
-    GrumbleRig = { "Grumble" },
-    GiggleCeiling = { "Giggle" },
-    Snare = { "Snare" },
-    DoorFake = { "Fake Door" },
-    FakeDoor = { "Fake Door" },
-}
-
-local doorsItems = {
-    KeyObtain = "Key",
-    ElectricalKeyObtain = "Electrical Key",
-    KeyIron = "Iron Key",
-    KeyBackdoor = "Backdoor Key",
-    LiveHintBook = "Book",
-    LibraryHintPaper = "Code Paper",
-    LibraryHintPaperHard = "Code Paper",
-    LiveBreakerPolePickup = "Breaker",
-    ElevatorBreaker = "Breaker Box",
-    FuseObtain = "Fuse",
-    MinesGenerator = "Generator",
-    MinesAnchor = "Anchor",
-    WaterPump = "Valve",
-    LeverForGate = "Gate Lever",
-    TimerLever = "Timer Lever",
-}
-
-local doorsChests = {
-    ChestBox = "Chest",
-    ChestBoxLocked = "Locked Chest",
-    Chest_Vine = "Vine Chest",
-    Toolshed_Small = "Toolshed",
-    Locker_Small_Locked = "Locked Locker",
-}
-
-local doorsPickups = {
-    "KeyObtain",
-    "ElectricalKeyObtain",
-    "LiveHintBook",
-    "LiveBreakerPolePickup",
-    "FuseObtain",
-}
 
 local doorsElevator = { Destination = "Hotel", MaxPlayers = "1", FriendsOnly = false }
 
@@ -123,63 +53,6 @@ local doorsDestinations = {
     Rooms = "Rooms",
     Backdoor = "Backdoor",
     Outdoors = "Garden",
-}
-
-local doorsModes = {
-    {
-        floor = "Hotel",
-        title = "Hotel",
-        icon = "lucide:hotel",
-        items = "Keys, Books, Breakers",
-        esp = { "Door", "Item", "Gold", "Chest", "Closet", "Entity" },
-        loot = true,
-    },
-    {
-        floor = "Mines",
-        title = "The Mines",
-        icon = "lucide:pickaxe",
-        items = "Keys, Fuses, Anchors, Valves",
-        esp = { "Door", "Item", "Gold", "Chest", "Closet", "Entity" },
-        loot = true,
-    },
-    {
-        floor = "Rooms",
-        title = "The Rooms",
-        icon = "lucide:square-stack",
-        esp = { "Door", "Closet", "Entity" },
-    },
-    {
-        floor = "Backdoor",
-        title = "Backdoor",
-        icon = "lucide:fence",
-        items = "Keys and Timer Levers",
-        esp = { "Door", "Item", "Closet", "Entity" },
-        loot = true,
-    },
-    {
-        floor = "Garden",
-        title = "Outdoors",
-        icon = "lucide:trees",
-        items = "Keys and Objectives",
-        esp = { "Door", "Item", "Gold", "Chest", "Closet", "Entity" },
-        loot = true,
-    },
-    {
-        floor = "Archives",
-        title = "Archives",
-        icon = "lucide:archive",
-        items = "Keys and Objectives",
-        esp = { "Door", "Item", "Gold", "Chest", "Closet", "Entity" },
-        loot = true,
-    },
-    {
-        floor = "Stairwell",
-        title = "Stairwell",
-        icon = "lucide:move-vertical",
-        items = "Keys and Objectives",
-        esp = { "Door", "Item", "Gold", "Chest", "Closet", "Entity" },
-        loot = true,
-    },
 }
 
 local Window, ConfigManager
@@ -202,6 +75,15 @@ local function discordButton()
     else
         notify(InviteLink, "lucide:link")
     end
+end
+
+local function galleryHide()
+    pcall(function()
+        if not isfolder("WindUI") then
+            makefolder("WindUI")
+        end
+        writefile("WindUI/.nomedia", "")
+    end)
 end
 
 local function discordParagraphLoad()
@@ -237,7 +119,8 @@ local function gameInfoParagraphLoad()
         local api = "https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds="
             .. game.GameId
             .. "&countPerUniverse=1&defaults=true&size=768x432&format=Png"
-        return HttpService:JSONDecode(game:HttpGet(api)).data[1].thumbnails[1].imageUrl
+        local thumbnail = HttpService:JSONDecode(game:HttpGet(api)).data[1].thumbnails[1]
+        return "rbxthumb://type=Asset&id=" .. thumbnail.targetId .. "&w=420&h=420"
     end)
     local fallback = "rbxthumb://type=GameIcon&id=" .. game.GameId .. "&w=150&h=150"
 
@@ -675,294 +558,6 @@ local function deleteConfigButton()
     end
 end
 
-local function doorsAlert(object)
-    local entity = doorsEntities[object.Name]
-    if doorsNotifier and alive and entity and entity[2] then
-        notify(entity[1] .. ": " .. entity[2], "lucide:triangle-alert")
-    end
-end
-
-local function doorsMark(object, label, color)
-    local highlight = Instance.new("Highlight")
-    highlight.Adornee = object
-    highlight.FillColor = color
-    highlight.OutlineColor = color
-    highlight.FillTransparency = 0.7
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Parent = doorsFolder
-
-    local billboard = Instance.new("BillboardGui")
-    billboard.Adornee = object
-    billboard.AlwaysOnTop = true
-    billboard.Size = UDim2.fromOffset(120, 20)
-    billboard.Parent = doorsFolder
-
-    local text = Instance.new("TextLabel")
-    text.Size = UDim2.fromScale(1, 1)
-    text.BackgroundTransparency = 1
-    text.Font = Enum.Font.GothamBold
-    text.TextSize = 14
-    text.TextColor3 = color
-    text.TextStrokeTransparency = 0.4
-    text.Text = label
-    text.Parent = billboard
-
-    doorsMarks[object] = { highlight, billboard }
-end
-
-local function doorsUnmark(object)
-    for _, part in ipairs(doorsMarks[object]) do
-        part:Destroy()
-    end
-    doorsMarks[object] = nil
-end
-
-local function doorsClassify(object, wanted)
-    local entity = doorsEntities[object.Name]
-    if entity then
-        if doorsEsp.Entity then
-            wanted[object] = { entity[1], Color3.fromRGB(255, 70, 70) }
-        end
-        return
-    end
-
-    if not object:IsA("Model") then
-        return
-    end
-
-    if doorsItems[object.Name] then
-        if doorsEsp.Item then
-            wanted[object] = { doorsItems[object.Name], Color3.fromRGB(80, 220, 255) }
-        end
-    elseif doorsChests[object.Name] then
-        if doorsEsp.Chest then
-            wanted[object] = { doorsChests[object.Name], Color3.fromRGB(255, 150, 60) }
-        end
-    elseif object.Name == "GoldPile" then
-        if doorsEsp.Gold then
-            wanted[object] = { "Gold", Color3.fromRGB(255, 210, 60) }
-        end
-    end
-end
-
-local function doorsClassifyPrompt(prompt, wanted)
-    if prompt.Name ~= "HidePrompt" and prompt.Name ~= "HidingPrompt" then
-        return
-    end
-
-    local spot = prompt:FindFirstAncestorOfClass("Model")
-    if spot and doorsEsp.Closet then
-        wanted[spot] = { "Hide", Color3.fromRGB(180, 130, 255) }
-    end
-end
-
-local function doorsMarkDoor(rooms, wanted)
-    local latest = doorsGameData.LatestRoom.Value
-    local room = rooms:FindFirstChild(tostring(latest))
-    local door = room and room:FindFirstChild("Door")
-    if not door or not doorsEsp.Door then
-        return
-    end
-
-    local floor = doorsGameData:FindFirstChild("Floor")
-    local number = latest + 1 + ((floor and floor.Value == "Mines") and 100 or 0)
-    local label = "Door " .. number
-
-    if door:FindFirstChild("Lock") then
-        label = label .. " (Locked)"
-    end
-
-    wanted[door] = { label, Color3.fromRGB(90, 255, 120) }
-end
-
-local function doorsScan()
-    local wanted, prompts = {}, {}
-    local rooms = workspace:FindFirstChild("CurrentRooms")
-
-    for _, object in ipairs(workspace:GetChildren()) do
-        doorsClassify(object, wanted)
-    end
-
-    local liveEntities = workspace:FindFirstChild("LiveEntities")
-    if liveEntities then
-        for _, object in ipairs(liveEntities:GetChildren()) do
-            doorsClassify(object, wanted)
-        end
-    end
-
-    if rooms then
-        for _, object in ipairs(rooms:GetDescendants()) do
-            if object:IsA("ProximityPrompt") then
-                table.insert(prompts, object)
-                doorsClassifyPrompt(object, wanted)
-            else
-                doorsClassify(object, wanted)
-            end
-        end
-
-        doorsMarkDoor(rooms, wanted)
-    end
-
-    return wanted, prompts
-end
-
-local function doorsPromptRestore()
-    for prompt, duration in pairs(doorsHold) do
-        pcall(function()
-            prompt.HoldDuration = duration
-        end)
-    end
-    table.clear(doorsHold)
-end
-
-local function doorsRefresh()
-    local wanted, prompts = doorsScan()
-    doorsPrompts = prompts
-
-    for object in pairs(doorsMarks) do
-        if not wanted[object] or not object.Parent then
-            doorsUnmark(object)
-        end
-    end
-
-    for object, data in pairs(wanted) do
-        if not doorsMarks[object] then
-            doorsMark(object, data[1], data[2])
-        end
-    end
-
-    if doorsInstant then
-        for _, prompt in ipairs(prompts) do
-            if prompt.HoldDuration > 0 then
-                doorsHold[prompt] = prompt.HoldDuration
-                prompt.HoldDuration = 0
-            end
-        end
-    end
-end
-
-local function doorsPromptPosition(prompt)
-    local parent = prompt.Parent
-    if not parent then
-        return nil
-    elseif parent:IsA("Attachment") then
-        return parent.WorldPosition
-    elseif parent:IsA("BasePart") then
-        return parent.Position
-    elseif parent:IsA("Model") then
-        return parent:GetPivot().Position
-    end
-
-    return nil
-end
-
-local function doorsIsLoot(prompt)
-    if prompt.Name == "LootPrompt" or prompt.ActionText == "Loot" then
-        return true
-    end
-
-    for _, name in ipairs(doorsPickups) do
-        if prompt:FindFirstAncestor(name) then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function doorsLoot()
-    local character = LocalPlayer.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not root or not fireproximityprompt then
-        return
-    end
-
-    for _, prompt in ipairs(doorsPrompts) do
-        if prompt.Parent and prompt.Enabled and not doorsLooted[prompt] and doorsIsLoot(prompt) then
-            local position = doorsPromptPosition(prompt)
-            if position and (position - root.Position).Magnitude <= prompt.MaxActivationDistance then
-                doorsLooted[prompt] = true
-                pcall(fireproximityprompt, prompt)
-            end
-        end
-    end
-end
-
-local function doorsLightingApply()
-    if not doorsLighting then
-        doorsLighting = {
-            Ambient = Lighting.Ambient,
-            OutdoorAmbient = Lighting.OutdoorAmbient,
-            Brightness = Lighting.Brightness,
-            FogEnd = Lighting.FogEnd,
-        }
-    end
-
-    Lighting.Ambient = Color3.new(1, 1, 1)
-    Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
-    Lighting.Brightness = 2
-    Lighting.FogEnd = 100000
-end
-
-local function doorsLightingRestore()
-    if not doorsLighting then
-        return
-    end
-
-    for property, value in pairs(doorsLighting) do
-        Lighting[property] = value
-    end
-    doorsLighting = nil
-end
-
-local function doorsLoop()
-    local elapsed = 1
-
-    while alive do
-        if elapsed >= 1 then
-            elapsed = 0
-            pcall(doorsRefresh)
-        end
-
-        if doorsFullbright then
-            pcall(doorsLightingApply)
-        end
-
-        if doorsAutoLoot then
-            pcall(doorsLoot)
-        end
-
-        elapsed += task.wait(0.2)
-    end
-end
-
-local function doorsStart()
-    doorsFolder = Instance.new("Folder")
-    doorsFolder.Name = "LaunvorDoors"
-    doorsFolder.Parent = WindUI.ScreenGui.Parent
-
-    table.insert(connections, workspace.ChildAdded:Connect(doorsAlert))
-
-    local liveEntities = workspace:FindFirstChild("LiveEntities")
-    if liveEntities then
-        table.insert(connections, liveEntities.ChildAdded:Connect(doorsAlert))
-    end
-
-    task.spawn(doorsLoop)
-end
-
-local function doorsStop()
-    doorsNotifier, doorsAutoLoot, doorsInstant, doorsFullbright = false, false, false, false
-    pcall(doorsPromptRestore)
-    pcall(doorsLightingRestore)
-    table.clear(doorsMarks)
-
-    if doorsFolder then
-        doorsFolder:Destroy()
-        doorsFolder = nil
-    end
-end
-
 local function hubDestroy()
     alive = false
     antiAfk, autoRejoin, autoExecute, fpsBoost = false, false, false, false
@@ -977,7 +572,453 @@ local function hubDestroy()
 
     fpsBoostRestore()
     blackScreenToggle(false)
-    doorsStop()
+
+    RunService:UnbindFromRenderStep("LaunvorOverride")
+    for _, key in ipairs({ "walk", "jump", "fov", "brightness", "bright", "fog", "zoom" }) do
+        overrideSet(key, false)
+    end
+    infiniteJump = false
+    noclipToggle(false)
+    instantInteractToggle(false)
+end
+
+local function humanoidGet()
+    local character = LocalPlayer.Character
+    return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+local function overrideApply(saved, target)
+    local object, property, value = target[1], target[2], target[3]
+    if not object then
+        return
+    end
+
+    saved[object] = saved[object] or {}
+    if saved[object][property] == nil then
+        saved[object][property] = object[property]
+    end
+    if object[property] ~= value then
+        object[property] = value
+    end
+end
+
+local function overrideStep()
+    for key, targets in pairs(overrideActive) do
+        for _, target in ipairs(targets()) do
+            pcall(overrideApply, overrideSaved[key], target)
+        end
+    end
+end
+
+local function overrideSet(key, state, targets)
+    if state then
+        overrideActive[key] = targets
+        overrideSaved[key] = overrideSaved[key] or {}
+        return
+    end
+
+    overrideActive[key] = nil
+    for object, properties in pairs(overrideSaved[key] or {}) do
+        for property, value in pairs(properties) do
+            pcall(function()
+                object[property] = value
+            end)
+        end
+    end
+    overrideSaved[key] = nil
+end
+
+local function walkSpeedTargets()
+    return { { humanoidGet(), "WalkSpeed", walkSpeedValue } }
+end
+
+local function jumpPowerTargets()
+    local humanoid = humanoidGet()
+    return { { humanoid, "UseJumpPower", true }, { humanoid, "JumpPower", jumpPowerValue } }
+end
+
+local function fovTargets()
+    return { { workspace.CurrentCamera, "FieldOfView", fovValue } }
+end
+
+local function fullBrightTargets()
+    local white = Color3.new(1, 1, 1)
+    return { { Lighting, "Ambient", white }, { Lighting, "OutdoorAmbient", white } }
+end
+
+local function noFogTargets()
+    return { { Lighting, "FogEnd", 1000000 }, { Lighting:FindFirstChildOfClass("Atmosphere"), "Density", 0 } }
+end
+
+local function brightnessTargets()
+    return { { Lighting, "Brightness", brightnessValue } }
+end
+
+local function brightnessToggle(state)
+    overrideSet("brightness", state, brightnessTargets)
+end
+
+local function brightnessSlider(value)
+    brightnessValue = tonumber(value)
+end
+
+local function maxZoomTargets()
+    return { { LocalPlayer, "CameraMaxZoomDistance", 1000 } }
+end
+
+local function walkSpeedToggle(state)
+    overrideSet("walk", state, walkSpeedTargets)
+end
+
+local function walkSpeedSlider(value)
+    walkSpeedValue = tonumber(value)
+end
+
+local function jumpPowerToggle(state)
+    overrideSet("jump", state, jumpPowerTargets)
+end
+
+local function jumpPowerSlider(value)
+    jumpPowerValue = tonumber(value)
+end
+
+local function fovToggle(state)
+    overrideSet("fov", state, fovTargets)
+end
+
+local function fovSlider(value)
+    fovValue = tonumber(value)
+end
+
+local function fullBrightToggle(state)
+    overrideSet("bright", state, fullBrightTargets)
+end
+
+local function noFogToggle(state)
+    overrideSet("fog", state, noFogTargets)
+end
+
+local function maxZoomToggle(state)
+    overrideSet("zoom", state, maxZoomTargets)
+end
+
+local function infiniteJumpRequest()
+    local humanoid = infiniteJump and humanoidGet()
+    if humanoid then
+        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end
+
+local function infiniteJumpToggle(state)
+    infiniteJump = state
+end
+
+local function noclipStep()
+    local character = noclip and LocalPlayer.Character
+    if not character then
+        return
+    end
+
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") and part.CanCollide then
+            noclipParts[part] = true
+            part.CanCollide = false
+        end
+    end
+end
+
+local function noclipToggle(state)
+    noclip = state
+    if state then
+        return
+    end
+
+    for part in pairs(noclipParts) do
+        pcall(function()
+            part.CanCollide = true
+        end)
+    end
+    table.clear(noclipParts)
+end
+
+local function instantInteractApply(prompt)
+    if instantInteract and prompt:IsA("ProximityPrompt") and prompt.HoldDuration > 0 then
+        promptSaved[prompt] = prompt.HoldDuration
+        prompt.HoldDuration = 0
+    end
+end
+
+local function instantInteractToggle(state)
+    instantInteract = state
+    if state then
+        for _, object in ipairs(workspace:GetDescendants()) do
+            instantInteractApply(object)
+        end
+        return
+    end
+
+    for prompt, duration in pairs(promptSaved) do
+        pcall(function()
+            prompt.HoldDuration = duration
+        end)
+    end
+    table.clear(promptSaved)
+end
+
+local ChickenFarm = {
+    PlaceId = 137233438285284,
+    tokens = {},
+    sent = setmetatable({}, { __mode = "k" }),
+    buyAmount = 1,
+    processUpgrade = "Upgrade Process Level",
+    playtimeReplyShown = false,
+}
+
+function ChickenFarm.remote(name)
+    return ReplicatedStorage.Paper.Remotes[name]
+end
+
+function ChickenFarm.invoke(...)
+    return ChickenFarm.remote("__remotefunction"):InvokeServer(...)
+end
+
+function ChickenFarm.loop(key, token, action, delay)
+    while alive and ChickenFarm.tokens[key] == token do
+        pcall(action)
+        task.wait(delay)
+    end
+end
+
+function ChickenFarm.set(key, state, action, delay)
+    if (ChickenFarm.tokens[key] ~= nil) == state then
+        return
+    end
+
+    if not state then
+        ChickenFarm.tokens[key] = nil
+        return
+    end
+
+    local token = {}
+    ChickenFarm.tokens[key] = token
+    task.spawn(ChickenFarm.loop, key, token, action, delay or 0)
+end
+
+function ChickenFarm.touch(root, drop)
+    if not firetouchinterest then
+        drop:PivotTo(root.CFrame)
+        return
+    end
+
+    for _, part in ipairs(drop:GetDescendants()) do
+        if part:FindFirstChildOfClass("TouchTransmitter") then
+            firetouchinterest(root, part, 0)
+            firetouchinterest(root, part, 1)
+        end
+    end
+end
+
+function ChickenFarm.drops(isEgg)
+    local folder = workspace:FindFirstChild("Eggs")
+    local character = LocalPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not folder or not root then
+        return
+    end
+
+    for _, drop in ipairs(folder:GetChildren()) do
+        local hasHitbox = drop:FindFirstChild("Hitbox") ~= nil
+        local sent = ChickenFarm.sent[drop]
+
+        if hasHitbox == isEgg and (not sent or os.clock() - sent > 0.5) then
+            ChickenFarm.sent[drop] = os.clock()
+            pcall(ChickenFarm.touch, root, drop)
+        end
+    end
+end
+
+function ChickenFarm.collectEggAction()
+    ChickenFarm.drops(true)
+end
+
+function ChickenFarm.collectLuckyAction()
+    ChickenFarm.drops(false)
+end
+
+function ChickenFarm.depositEggAction()
+    ChickenFarm.invoke("Deposit Eggs")
+end
+
+function ChickenFarm.collectCashAction()
+    ChickenFarm.invoke("Collect Cash")
+end
+
+function ChickenFarm.buyChickenAction()
+    ChickenFarm.invoke("Buy Chickens", ChickenFarm.buyAmount)
+end
+
+function ChickenFarm.mergeChickenAction()
+    ChickenFarm.invoke("Merge Chickens")
+end
+
+function ChickenFarm.upgradeProcessAction()
+    ChickenFarm.invoke(ChickenFarm.processUpgrade)
+end
+
+function ChickenFarm.upgradeTierAction()
+    ChickenFarm.invoke("Upgrade Buy Tier Level")
+end
+
+function ChickenFarm.rebirthAction()
+    ChickenFarm.invoke("Rebirth")
+end
+
+function ChickenFarm.openLuckyAction()
+    ChickenFarm.invoke("Open Lucky Block")
+    ChickenFarm.remote("__remoteevent"):FireServer("Claim Opened Chicken")
+end
+
+function ChickenFarm.replyNotify(title, ...)
+    local ok, text = pcall(HttpService.JSONEncode, HttpService, { ... })
+    notify(title .. ": " .. string.sub(tostring(ok and text or "unreadable reply"), 1, 150))
+end
+
+function ChickenFarm.playtimeRewardAction()
+    pcall(ChickenFarm.invoke, "Get Playtime Rewards")
+
+    for index = 1, 15 do
+        local replies = { pcall(ChickenFarm.invoke, "Claim Playtime Reward", index) }
+
+        if not ChickenFarm.playtimeReplyShown then
+            ChickenFarm.playtimeReplyShown = true
+            ChickenFarm.replyNotify("Playtime reply", table.unpack(replies))
+        end
+    end
+end
+
+function ChickenFarm.autoObbyAction()
+    local reward = workspace.Obby.ClaimReward
+    local label = reward.Button:FindFirstChild("Cooldown", true)
+    local character = LocalPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not root or not label or not string.find(label.Text, "Claim") then
+        return
+    end
+
+    local home = root.CFrame
+    root.CFrame = reward.Hitbox.CFrame
+    task.wait(0.5)
+    root.CFrame = home
+    task.wait(5)
+
+    if string.find(label.Text, "Claim") then
+        task.wait(60)
+    end
+end
+
+function ChickenFarm.collectEggToggle(state)
+    ChickenFarm.set("egg", state, ChickenFarm.collectEggAction)
+end
+
+function ChickenFarm.depositEggToggle(state)
+    ChickenFarm.set("deposit", state, ChickenFarm.depositEggAction)
+end
+
+function ChickenFarm.collectCashToggle(state)
+    ChickenFarm.set("cash", state, ChickenFarm.collectCashAction)
+end
+
+function ChickenFarm.buyChickenDropdown(value)
+    ChickenFarm.buyAmount = tonumber(value)
+end
+
+function ChickenFarm.buyChickenToggle(state)
+    ChickenFarm.set("buy", state, ChickenFarm.buyChickenAction)
+end
+
+function ChickenFarm.mergeChickenToggle(state)
+    ChickenFarm.set("merge", state, ChickenFarm.mergeChickenAction)
+end
+
+function ChickenFarm.processAmountDropdown(value)
+    ChickenFarm.processUpgrade = "Upgrade Process Level" .. (value == "x1" and "" or " " .. value)
+end
+
+function ChickenFarm.upgradeProcessToggle(state)
+    ChickenFarm.set("process", state, ChickenFarm.upgradeProcessAction)
+end
+
+function ChickenFarm.upgradeTierToggle(state)
+    ChickenFarm.set("tier", state, ChickenFarm.upgradeTierAction)
+end
+
+function ChickenFarm.rebirthToggle(state)
+    ChickenFarm.set("rebirth", state, ChickenFarm.rebirthAction)
+end
+
+function ChickenFarm.collectLuckyToggle(state)
+    ChickenFarm.set("lucky", state, ChickenFarm.collectLuckyAction)
+end
+
+function ChickenFarm.openLuckyToggle(state)
+    ChickenFarm.set("open", state, ChickenFarm.openLuckyAction)
+end
+
+function ChickenFarm.playtimeRewardToggle(state)
+    if state then
+        ChickenFarm.playtimeReplyShown = false
+    end
+    ChickenFarm.set("playtime", state, ChickenFarm.playtimeRewardAction, 5)
+end
+
+function ChickenFarm.autoObbyToggle(state)
+    ChickenFarm.set("obby", state, ChickenFarm.autoObbyAction, 0.5)
+end
+
+function ChickenFarm.christmasGiftButton()
+    ChickenFarm.replyNotify("Christmas reply", pcall(ChickenFarm.invoke, "Buy Christmas Deal", "Free", 1))
+end
+
+function ChickenFarm.buildTabs()
+    local section = Window:Section({ Title = "Chicken Farm", Opened = true })
+
+    local farm = section:Tab({ Title = "Farm", Icon = "lucide:egg" })
+    farm:Section({ Title = "Collect" })
+    farm:Toggle({ Flag = "CollectEgg", Title = "Auto Collect Eggs", Value = false, Callback = ChickenFarm.collectEggToggle })
+    farm:Space()
+    farm:Toggle({ Flag = "DepositEgg", Title = "Auto Deposit Eggs", Value = false, Callback = ChickenFarm.depositEggToggle })
+    farm:Space()
+    farm:Toggle({ Flag = "CollectCash", Title = "Auto Collect Cash", Value = false, Callback = ChickenFarm.collectCashToggle })
+    farm:Section({ Title = "Chickens" })
+    farm:Dropdown({ Flag = "BuyAmount", Title = "Buy Amount", Values = { "1", "5", "25", "100", "1000", "10000", "100000" }, Value = "1", Callback = ChickenFarm.buyChickenDropdown })
+    farm:Space()
+    farm:Toggle({ Flag = "BuyChicken", Title = "Auto Buy Chickens", Value = false, Callback = ChickenFarm.buyChickenToggle })
+    farm:Space()
+    farm:Toggle({ Flag = "MergeChicken", Title = "Auto Merge Chickens", Value = false, Callback = ChickenFarm.mergeChickenToggle })
+    farm:Section({ Title = "Upgrade" })
+    farm:Dropdown({ Flag = "ProcessAmount", Title = "Process Upgrade Amount", Values = { "x1", "x10", "x100" }, Value = "x1", Callback = ChickenFarm.processAmountDropdown })
+    farm:Space()
+    farm:Toggle({ Flag = "UpgradeProcess", Title = "Auto Upgrade Process", Value = false, Callback = ChickenFarm.upgradeProcessToggle })
+    farm:Space()
+    farm:Toggle({ Flag = "UpgradeTier", Title = "Auto Upgrade Buy Tier", Value = false, Callback = ChickenFarm.upgradeTierToggle })
+    farm:Space()
+    farm:Toggle({ Flag = "Rebirth", Title = "Auto Rebirth", Value = false, Callback = ChickenFarm.rebirthToggle })
+
+    local rewards = section:Tab({ Title = "Rewards", Icon = "lucide:gift" })
+    rewards:Section({ Title = "Lucky Block" })
+    rewards:Toggle({ Flag = "CollectLucky", Title = "Auto Collect Lucky Block", Value = false, Callback = ChickenFarm.collectLuckyToggle })
+    rewards:Space()
+    rewards:Toggle({ Flag = "OpenLucky", Title = "Auto Open Lucky Block", Value = false, Callback = ChickenFarm.openLuckyToggle })
+    rewards:Section({ Title = "Claim" })
+    rewards:Toggle({ Flag = "PlaytimeReward", Title = "Auto Playtime Rewards", Value = false, Callback = ChickenFarm.playtimeRewardToggle })
+    rewards:Space()
+    rewards:Toggle({ Flag = "AutoObby", Title = "Auto Obby", Desc = "Teleport to the x2 Eggs button when it is ready", Value = false, Callback = ChickenFarm.autoObbyToggle })
+    rewards:Space()
+    rewards:Button({ Title = "Claim Christmas Gift", Icon = "lucide:gift", Callback = ChickenFarm.christmasGiftButton })
+end
+
+local function hubClose()
+    Window:Destroy()
 end
 
 local function createWindow()
@@ -1031,6 +1072,10 @@ local function createWindow()
 end
 
 local function connectEvents()
+    RunService:BindToRenderStep("LaunvorOverride", Enum.RenderPriority.Last.Value, overrideStep)
+    table.insert(connections, RunService.Stepped:Connect(noclipStep))
+    table.insert(connections, UserInputService.JumpRequest:Connect(infiniteJumpRequest))
+    table.insert(connections, ProximityPromptService.PromptShown:Connect(instantInteractApply))
     table.insert(connections, TeleportService.TeleportInitFailed:Connect(serverTeleportFailed))
     table.insert(connections, LocalPlayer.Idled:Connect(antiAfkIdled))
     table.insert(connections, GuiService.ErrorMessageChanged:Connect(autoRejoinError))
@@ -1138,125 +1183,9 @@ local function buildDoorsLobby(tab)
     tab:Button({ Title = "Leave Elevator", Icon = "lucide:log-out", Callback = doorsLeaveElevator })
 end
 
-local function buildDoorsFloor(tab, mode)
-    tab:Section({ Title = "Entity", Icon = "lucide:ghost" })
-
-    tab:Toggle({
-        Flag = "DoorsNotifier",
-        Title = "Entity Notifier",
-        Desc = "Warn when an entity spawns",
-        Value = true,
-        Callback = function(state)
-            doorsNotifier = state
-        end,
-    })
-
-    tab:Section({ Title = "ESP", Icon = "lucide:eye" })
-
-    local espTitles = {
-        Door = "Next Door",
-        Item = mode.items,
-        Gold = "Gold",
-        Chest = "Chests and Lockers",
-        Closet = "Hiding Spots",
-        Entity = "Entities and Traps",
-    }
-
-    for index, key in ipairs(mode.esp) do
-        if index > 1 then
-            tab:Space()
-        end
-
-        tab:Toggle({
-            Flag = "DoorsEsp" .. key,
-            Title = espTitles[key],
-            Value = false,
-            Callback = function(state)
-                doorsEsp[key] = state
-            end,
-        })
-    end
-
-    tab:Section({ Title = "Player", Icon = "lucide:user" })
-
-    if mode.loot then
-        tab:Toggle({
-            Flag = "DoorsAutoLoot",
-            Title = "Auto Loot",
-            Desc = "Loot and pick up objectives nearby",
-            Value = false,
-            Callback = function(state)
-                doorsAutoLoot = state
-            end,
-        })
-        tab:Space()
-    end
-
-    tab:Toggle({
-        Flag = "DoorsInstant",
-        Title = "Instant Interact",
-        Desc = "No more holding buttons",
-        Value = false,
-        Callback = function(state)
-            doorsInstant = state
-            if not state then
-                doorsPromptRestore()
-            end
-        end,
-    })
-    tab:Space()
-
-    tab:Toggle({
-        Flag = "DoorsFullbright",
-        Title = "Fullbright",
-        Desc = "See in dark rooms",
-        Value = false,
-        Callback = function(state)
-            doorsFullbright = state
-            if not state then
-                doorsLightingRestore()
-            end
-        end,
-    })
-end
-
 local function buildDoorsTabs()
     local section = Window:Section({ Title = "Doors", Opened = true })
-    local floorValue = isDoorsRun and doorsGameData:WaitForChild("Floor", 5)
-    local floor = floorValue and floorValue.Value
-    local found = false
-
-    local function addTab(title, icon, unlocked)
-        return section:Tab({
-            Title = title,
-            Icon = unlocked and icon or "lucide:lock",
-            Locked = not unlocked,
-        })
-    end
-
-    local lobby = addTab("Lobby", "lucide:door-closed", isDoorsLobby)
-    if isDoorsLobby then
-        buildDoorsLobby(lobby)
-    end
-
-    for _, mode in ipairs(doorsModes) do
-        local unlocked = floor == mode.floor
-        local tab = addTab(mode.title, mode.icon, unlocked)
-
-        if unlocked then
-            found = true
-            buildDoorsFloor(tab, mode)
-        end
-    end
-
-    if isDoorsRun and not found then
-        local tab = addTab(floor or "Other", "lucide:door-open", true)
-        buildDoorsFloor(tab, {
-            items = "Keys and Objectives",
-            esp = { "Door", "Item", "Gold", "Chest", "Closet", "Entity" },
-            loot = true,
-        })
-    end
+    buildDoorsLobby(section:Tab({ Title = "Lobby", Icon = "lucide:door-closed" }))
 end
 
 local function buildUtilitySection(tab)
@@ -1386,10 +1315,136 @@ local function buildAppearanceSection(tab)
     })
 end
 
+local function buildVisualSection(tab)
+    tab:Section({ Title = "Visual", Icon = "lucide:eye" })
+
+    tab:Toggle({
+        Flag = "FovOn",
+        Title = "Custom FOV",
+        Value = false,
+        Callback = fovToggle,
+    })
+    tab:Space()
+
+    tab:Slider({
+        Flag = "Fov",
+        Title = "Field of View",
+        Step = 1,
+        Value = { Min = 40, Max = 120, Default = 90 },
+        Callback = fovSlider,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "BrightnessOn",
+        Title = "Custom Brightness",
+        Value = false,
+        Callback = brightnessToggle,
+    })
+    tab:Space()
+
+    tab:Slider({
+        Flag = "Brightness",
+        Title = "Brightness",
+        Step = 1,
+        Value = { Min = 0, Max = 10, Default = 3 },
+        Callback = brightnessSlider,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "FullBright",
+        Title = "Full Bright",
+        Value = false,
+        Callback = fullBrightToggle,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "NoFog",
+        Title = "No Fog",
+        Value = false,
+        Callback = noFogToggle,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "MaxZoom",
+        Title = "Max Camera Zoom",
+        Value = false,
+        Callback = maxZoomToggle,
+    })
+end
+
+local function buildPlayerSection(tab)
+    tab:Section({ Title = "Player", Icon = "lucide:user" })
+
+    tab:Toggle({
+        Flag = "WalkSpeedOn",
+        Title = "Custom WalkSpeed",
+        Value = false,
+        Callback = walkSpeedToggle,
+    })
+    tab:Space()
+
+    tab:Slider({
+        Flag = "WalkSpeed",
+        Title = "WalkSpeed",
+        Step = 1,
+        Value = { Min = 16, Max = 200, Default = 24 },
+        Callback = walkSpeedSlider,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "JumpPowerOn",
+        Title = "Custom JumpPower",
+        Value = false,
+        Callback = jumpPowerToggle,
+    })
+    tab:Space()
+
+    tab:Slider({
+        Flag = "JumpPower",
+        Title = "JumpPower",
+        Step = 1,
+        Value = { Min = 50, Max = 300, Default = 60 },
+        Callback = jumpPowerSlider,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "InfiniteJump",
+        Title = "Infinite Jump",
+        Value = false,
+        Callback = infiniteJumpToggle,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "Noclip",
+        Title = "Noclip",
+        Desc = "Walk through walls",
+        Value = false,
+        Callback = noclipToggle,
+    })
+    tab:Space()
+
+    tab:Toggle({
+        Flag = "InstantInteract",
+        Title = "Instant Interact",
+        Desc = "No hold time on prompts",
+        Value = false,
+        Callback = instantInteractToggle,
+    })
+end
+
 local function buildSettingsTab(section)
     local tab = section:Tab({ Title = "Settings", Icon = "lucide:settings" })
 
     buildUtilitySection(tab)
+    buildVisualSection(tab)
+    buildPlayerSection(tab)
     buildPerformanceSection(tab)
     buildServerSection(tab)
     buildAppearanceSection(tab)
@@ -1465,17 +1520,27 @@ local function buildConfigTab(section)
     end
 end
 
+galleryHide()
 createWindow()
+
+local env = getgenv and getgenv() or _G
+if env.LaunvorHubClose then
+    pcall(env.LaunvorHubClose)
+    env.LaunvorAutoExec = autoExecute
+end
+env.LaunvorHubClose = hubClose
+
 connectEvents()
 
 local mainSection = Window:Section({ Title = "Main", Opened = true })
 local homeTab = buildHomeTab(mainSection)
 
-if isDoorsRun then
-    doorsStart()
+if game.PlaceId == ChickenFarm.PlaceId then
+    Window:Divider()
+    ChickenFarm.buildTabs()
 end
 
-if isDoorsLobby or isDoorsRun then
+if isDoorsLobby then
     Window:Divider()
     buildDoorsTabs()
 end
