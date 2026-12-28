@@ -27,7 +27,3 @@ Game-specific features are coming soon.
 ## Community
 
 [Join Launvor Community on Discord](https://discord.gg/sBB7SfvwFK)
-
-## Disclaimer
-
-Using scripts in Roblox can get your account banned. Use at your own risk.
